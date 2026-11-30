@@ -1,97 +1,282 @@
 import json
+from functools import lru_cache
+
 import httpx
 from fastapi import HTTPException
-from database import fetch_enhancements_for_faction, fetch_units_for_faction
+
+from database import (
+    fetch_detachments_for_faction,
+    fetch_enhancements_for_faction,
+    fetch_leader_attachments,
+    fetch_units_for_faction,
+)
 from inventory import load_inventory
 from meta import get_faction_meta
 
+MAX_ATTEMPTS = 4
+INVENTORY_MODES = ("battle_ready", "built", "owned", "shopping")
+
+# wh40kdc rule codes that duplicate checks we already do ourselves (against the
+# user's points limit, with clearer wording for the LLM).
+IGNORED_RULE_CODES = {
+    "points-over-limit",
+    "detachment-points-over",
+    "enhancement-limit-exceeded",
+    "no-warlord",
+}
+
+
+@lru_cache(maxsize=1)
+def _dataset():
+    from wh40kdc import Dataset
+    return Dataset.embedded()
+
+
+def battle_size_for(points_limit: int) -> str:
+    return "incursion" if points_limit <= 1000 else "strike-force"
+
+
+def detachment_budget(battle_size: str) -> int:
+    return 2 if battle_size == "incursion" else 3
+
+
+def enhancement_limit(battle_size: str) -> int:
+    return 2 if battle_size == "incursion" else 4
+
+
+def _as_int(value) -> int | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_bool(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("true", "1", "yes")
+
+
+def _as_list(value) -> list:
+    if value is None or value == "":
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def available_models(models: dict, inventory_mode: str) -> int:
+    ready = models.get("battle_ready", 0)
+    built = models.get("built", 0)
+    owned = models.get("owned", 0)
+    if inventory_mode == "battle_ready":
+        return ready
+    if inventory_mode == "built":
+        return ready + built
+    if inventory_mode == "owned":
+        return ready + built + owned
+    return 9999
+
+
+def _rule_violations(
+    faction_id: str,
+    battle_size: str,
+    force_disposition: str | None,
+    detachment_ids: list[str],
+    units: list[dict],
+) -> tuple[list[str], list[str]]:
+    """Army-construction rules (unit limits, warlord, enhancements, leaders,
+    detachment points) from the wh40kdc validator. Each unit is checked with its
+    default loadout because the LLM only describes wargear as free text."""
+    from wh40kdc.data.roster import validate_roster_core
+
+    ds = _dataset()
+    spec_units = []
+    for u in units:
+        view = ds.units.get_in_faction(u["unit_id"], faction_id)
+        counts = {}
+        if view is not None:
+            base = ds.loadout_of(view.raw).base(u["models"])
+            counts = dict(base) if base else {}
+        spec_units.append({
+            "unit_id": u["unit_id"],
+            "model_count": u["models"],
+            "is_warlord": u["is_warlord"],
+            "enhancement_id": (u.get("enhancement") or {}).get("id"),
+            "leader_bodyguard_id": u.get("attached_to"),
+            "counts": counts,
+        })
+
+    result = validate_roster_core(
+        {
+            "faction_id": faction_id,
+            "battle_size": battle_size,
+            "force_disposition": force_disposition,
+            "detachment_ids": detachment_ids,
+            "units": spec_units,
+        },
+        ds,
+    )
+
+    errors, warnings = [], []
+    for v in result.get("army", []):
+        if v.get("code") in IGNORED_RULE_CODES:
+            continue
+        idx = v.get("unitIndex")
+        prefix = f"'{units[idx]['name']}': " if isinstance(idx, int) and 0 <= idx < len(units) else ""
+        msg = f"{prefix}{v.get('message', v.get('code'))} [{v.get('code')}]"
+        (errors if v.get("severity") == "error" else warnings).append(msg)
+    return errors, warnings
+
 
 def validate_and_price_roster(
-    roster_json: dict,
+    roster_json,
+    faction_id: str,
     unit_lookup: dict,
-    enh_lookup: dict,
+    detachments: list[dict],
+    enhancements: list[dict],
     inv_full_lookup: dict,
     points_limit: int,
     inventory_mode: str,
     total_available_pool_points: int,
-) -> tuple[bool, list[str], dict]:
-    errors = []
+) -> tuple[bool, list[str], list[str], dict]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    battle_size = battle_size_for(points_limit)
+
+    empty = {
+        "detachments": [],
+        "force_disposition": None,
+        "strategy": "",
+        "total_points": 0,
+        "points_limit": points_limit,
+        "battle_size": battle_size,
+        "units": [],
+        "gaps": [],
+    }
+    if not isinstance(roster_json, dict):
+        return False, ["The response must be a single JSON object matching the schema."], [], empty
+
+    # --- Detachments ---------------------------------------------------------
+    det_by_name = {d["name"].lower(): d for d in detachments}
+    det_by_id = {d["id"]: d for d in detachments}
+    chosen_dets = []
+    for raw in _as_list(roster_json.get("detachments", roster_json.get("detachment"))):
+        key = str(raw).strip()
+        det = det_by_name.get(key.lower()) or det_by_id.get(key)
+        if det is None:
+            errors.append(
+                f"Unknown detachment '{key}'. Choose from: {', '.join(d['name'] for d in detachments)}."
+            )
+        elif det not in chosen_dets:
+            chosen_dets.append(det)
+    if detachments and not chosen_dets and not errors:
+        errors.append("No detachment chosen. Set 'detachments' to a list of detachment names.")
+
+    dp_used = sum(d["detachment_points"] or 0 for d in chosen_dets)
+    budget = detachment_budget(battle_size)
+    if dp_used > budget:
+        errors.append(f"Detachments cost {dp_used} DP but the {battle_size} budget is {budget} DP.")
+
+    force_disposition = None
+    if chosen_dets:
+        shared = set(chosen_dets[0]["force_dispositions"])
+        for d in chosen_dets[1:]:
+            shared &= set(d["force_dispositions"])
+        options = sorted(shared) or chosen_dets[0]["force_dispositions"]
+        force_disposition = options[0] if options else None
+
+    chosen_det_ids = {d["id"] for d in chosen_dets}
+    enh_by_name: dict[str, list[dict]] = {}
+    for e in enhancements:
+        enh_by_name.setdefault(e["name"].lower(), []).append(e)
+
+    # --- Units ---------------------------------------------------------------
+    raw_units = roster_json.get("units")
+    if not isinstance(raw_units, list) or not raw_units:
+        errors.append("The roster contains no units ('units' must be a non-empty array).")
+        raw_units = []
+
     total_points = 0
-    has_warlord = False
     unit_counts: dict[str, int] = {}
     used_models: dict[str, int] = {}
-    character_units_in_roster: dict[str, dict] = {}
     priced_units = []
-    priced_enhancements = []
-    hobby_gaps = []
-
-    raw_units = roster_json.get("units", [])
-    if not raw_units:
-        return False, ["The roster contains no units ('units' array is empty)."], {}
+    warlords = 0
+    enh_count = 0
+    pending_attachments = []
 
     for entry in raw_units:
-        u_id = entry.get("unit_id", "")
+        if not isinstance(entry, dict):
+            errors.append(f"Each unit must be a JSON object, got: {json.dumps(entry)[:80]}")
+            continue
+        u_id = str(entry.get("unit_id", "")).strip()
         if u_id not in unit_lookup:
             errors.append(f"Unknown unit_id '{u_id}'. Use exact IDs from the candidate list.")
             continue
 
         db_unit = unit_lookup[u_id]
         name = db_unit["name"]
-        keywords = db_unit["keywords"].lower()
         opts = db_unit["point_options"]
 
-        requested_models = int(entry.get("models", 1))
-        is_warlord = bool(entry.get("is_warlord", False))
-        loadout = str(entry.get("loadout", "")).strip()
+        requested_models = _as_int(entry.get("models"))
+        if requested_models is None or requested_models <= 0:
+            errors.append(f"'{name}': 'models' must be a positive integer, got {entry.get('models')!r}.")
+            continue
 
         unit_counts[u_id] = unit_counts.get(u_id, 0) + 1
         copy_num = unit_counts[u_id]
 
-        max_copies = 6 if ("battleline" in keywords or "dedicated transport" in keywords) else 3
-        if "epic hero" in keywords:
-            max_copies = 1
-        if copy_num > max_copies:
-            errors.append(f"Too many copies of '{name}': {copy_num} (max allowed: {max_copies}).")
-
-        matched_opt = None
-        for opt in opts:
-            if opt["models_min"] <= requested_models <= opt["models"]:
-                if opt["unit_count_min"] <= copy_num <= opt["unit_count_max"]:
-                    matched_opt = opt
-                    break
-
-        if not matched_opt and opts:
-            valid_sizes = sorted(set(o["models"] for o in opts))
-            errors.append(
-                f"Invalid squad size for '{name}' ({requested_models} models). Allowed sizes: {', '.join(str(s) for s in valid_sizes)}."
-            )
+        size_opts = [o for o in opts if o["models_min"] <= requested_models <= o["models"]]
+        if not size_opts:
+            sizes = sorted({(o["models_min"], o["models"]) for o in opts})
+            allowed = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in sizes)
+            errors.append(f"Invalid squad size for '{name}' ({requested_models} models). Allowed: {allowed}.")
+            continue
+        matched_opt = next(
+            (o for o in size_opts if o["unit_count_min"] <= copy_num <= o["unit_count_max"]), None
+        )
+        if matched_opt is None:
+            errors.append(f"Too many copies of '{name}': copy #{copy_num} has no points entry.")
             continue
 
-        pts = matched_opt["points"] if matched_opt else 0
-        total_points += pts
+        pts = matched_opt["points"]
+        is_warlord = _as_bool(entry.get("is_warlord", False))
+        warlords += is_warlord
+        loadout = str(entry.get("loadout") or "").strip()
 
-        is_character = "character" in keywords
-        is_epic = "epic hero" in keywords
-        if is_character:
-            character_units_in_roster[u_id] = {"name": name, "is_epic": is_epic}
-
-        if is_warlord:
-            if is_character:
-                has_warlord = True
+        # Enhancement on this unit
+        enhancement = None
+        enh_name = str(entry.get("enhancement") or "").strip()
+        if enh_name and enh_name.lower() not in ("none", "null"):
+            candidates = enh_by_name.get(enh_name.lower(), [])
+            matched = next((e for e in candidates if e["detachment_id"] in chosen_det_ids), None)
+            if matched:
+                enhancement = matched
+                enh_count += 1
+                pts += matched["points"]
+            elif candidates:
+                errors.append(
+                    f"Enhancement '{enh_name}' belongs to {candidates[0]['detachment']}, which is not one of your detachments."
+                )
             else:
-                errors.append(f"'{name}' does not have the CHARACTER keyword and cannot be Warlord.")
+                errors.append(f"Unknown enhancement '{enh_name}'. Choose only from the listed enhancements.")
 
-        # Enforce static loadout constraint if unit is not magnetized
+        # Statically built models can only use the glued-on weapons
         inv_entry = inv_full_lookup.get(u_id, {})
         if inventory_mode in ("battle_ready", "built") and not inv_entry.get("magnetized", False):
             static_weapons = inv_entry.get("built_loadouts", [])
-            if static_weapons and loadout:
-                if not any(sw.lower() in loadout.lower() for sw in static_weapons):
-                    errors.append(
-                        f"'{name}' is statically built with [{', '.join(static_weapons)}], cannot equip '{loadout}'."
-                    )
+            if static_weapons and loadout and not any(sw.lower() in loadout.lower() for sw in static_weapons):
+                errors.append(
+                    f"'{name}' is statically built with [{', '.join(static_weapons)}], cannot equip '{loadout}'."
+                )
 
+        total_points += pts
         used_models[u_id] = used_models.get(u_id, 0) + requested_models
+        attached_to = str(entry.get("attached_to") or "").strip() or None
+        if attached_to and attached_to.lower() in ("none", "null"):
+            attached_to = None
+        if attached_to:
+            pending_attachments.append((len(priced_units), attached_to))
         priced_units.append({
             "unit_id": u_id,
             "name": name,
@@ -99,108 +284,172 @@ def validate_and_price_roster(
             "points": pts,
             "is_warlord": is_warlord,
             "loadout": loadout,
-            "role": entry.get("role", ""),
+            "role": str(entry.get("role") or ""),
+            "enhancement": (
+                {"id": enhancement["id"], "name": enhancement["name"], "points": enhancement["points"]}
+                if enhancement else None
+            ),
+            "attached_to": None,
+            "attached_to_name": None,
         })
 
-    # Validate Enhancements
-    raw_enhancements = roster_json.get("enhancements", [])
-    if len(raw_enhancements) > 3:
-        errors.append(f"Too many enhancements: {len(raw_enhancements)} (maximum 3 per army).")
+    # Leader attachments refer to unit ids; each bodyguard unit takes one leader here.
+    taken = set()
+    for leader_idx, target_id in pending_attachments:
+        target_idx = next(
+            (i for i, u in enumerate(priced_units)
+             if u["unit_id"] == target_id and i != leader_idx and i not in taken),
+            None,
+        )
+        if target_idx is None:
+            errors.append(
+                f"'{priced_units[leader_idx]['name']}' is attached to '{target_id}', which is not a (free) unit in the roster."
+            )
+            continue
+        taken.add(target_idx)
+        priced_units[leader_idx]["attached_to"] = target_id
+        priced_units[leader_idx]["attached_to_name"] = priced_units[target_idx]["name"]
 
-    seen_enh_names = set()
-    used_bearers = set()
-    for enh_entry in raw_enhancements:
-        e_name = str(enh_entry.get("name", "")).strip()
-        bearer_id = str(enh_entry.get("bearer_unit_id", "")).strip()
-        matched_enh = enh_lookup.get(e_name.lower())
-
-        if not matched_enh:
-            errors.append(f"Unknown enhancement '{e_name}'. Choose only from the listed enhancements.")
-            continue
-        if e_name.lower() in seen_enh_names:
-            errors.append(f"Duplicate enhancement '{matched_enh['name']}'. Each enhancement can only be taken once.")
-            continue
-        if bearer_id not in character_units_in_roster:
-            errors.append(f"Enhancement '{matched_enh['name']}' requires a valid CHARACTER in the roster as bearer.")
-            continue
-        if character_units_in_roster[bearer_id]["is_epic"]:
-            errors.append(f"Epic Hero '{character_units_in_roster[bearer_id]['name']}' cannot take enhancements.")
-            continue
-        if bearer_id in used_bearers:
-            errors.append(f"Character '{character_units_in_roster[bearer_id]['name']}' already has an enhancement.")
-            continue
-
-        seen_enh_names.add(e_name.lower())
-        used_bearers.add(bearer_id)
-        total_points += matched_enh["points"]
-        priced_enhancements.append({
-            "name": matched_enh["name"],
-            "bearer_name": character_units_in_roster[bearer_id]["name"],
-            "points": matched_enh["points"],
-        })
-
-    if not has_warlord:
-        errors.append("Missing a valid CHARACTER designated as Warlord ('is_warlord': true).")
+    if raw_units and warlords == 0:
+        errors.append("Missing a Warlord: set 'is_warlord': true on exactly one CHARACTER.")
+    if enh_count > enhancement_limit(battle_size):
+        errors.append(f"Too many enhancements: {enh_count} (max {enhancement_limit(battle_size)} at {battle_size}).")
 
     if total_points > points_limit:
         errors.append(
             f"Points limit exceeded: {total_points} / {points_limit} pts ({total_points - points_limit} pts over)."
         )
-
     target_min = min(int(points_limit * 0.96), int(total_available_pool_points * 0.90))
-    if total_points < target_min:
+    if priced_units and total_points < target_min:
         errors.append(
             f"Roster is under-strength at {total_points} / {points_limit} pts. "
-            f"Add units or Enhancements to eligible Characters until total points are between {target_min} and {points_limit}."
+            f"Add units or Enhancements until total points are between {target_min} and {points_limit}."
         )
 
+    # --- Collection stock & hobby gaps ----------------------------------------
+    hobby_gaps = []
     for u_id, needed in used_models.items():
         db_unit = unit_lookup[u_id]
-        models = inv_full_lookup.get(u_id, {}).get("models", {"battle_ready": 0, "built": 0, "owned": 0})
+        models = inv_full_lookup.get(u_id, {}).get("models", {})
         ready = models.get("battle_ready", 0)
         built = models.get("built", 0)
         owned = models.get("owned", 0)
-
-        if inventory_mode == "battle_ready":
-            available = ready
-        elif inventory_mode == "built":
-            available = ready + built
-        elif inventory_mode == "owned":
-            available = ready + built + owned
-        else:
-            available = 9999
+        available = available_models(models, inventory_mode)
 
         if inventory_mode != "shopping" and needed > available:
             errors.append(
                 f"Insufficient models for '{db_unit['name']}' in '{inventory_mode}' mode: need {needed}, available {available}."
             )
-
         if needed > ready:
-            still_to_paint = max(0, min(needed, ready + built) - ready)
-            still_to_build = max(0, min(needed, ready + built + owned) - (ready + built))
-            still_to_buy = max(0, needed - (ready + built + owned))
             hobby_gaps.append({
                 "name": db_unit["name"],
                 "needed": needed,
                 "battle_ready": ready,
-                "to_paint": still_to_paint,
-                "to_build": still_to_build,
-                "to_buy": still_to_buy,
+                "to_paint": max(0, min(needed, ready + built) - ready),
+                "to_build": max(0, min(needed, ready + built + owned) - (ready + built)),
+                "to_buy": max(0, needed - (ready + built + owned)),
             })
+
+    # --- Official army-construction rules ------------------------------------
+    if priced_units and chosen_dets:
+        try:
+            rule_errors, rule_warnings = _rule_violations(
+                faction_id, battle_size, force_disposition,
+                [d["id"] for d in chosen_dets], priced_units,
+            )
+            errors.extend(e for e in rule_errors if e not in errors)
+            warnings.extend(rule_warnings)
+        except Exception as exc:  # never let the rules engine break list building
+            warnings.append(f"Rules check skipped (wh40kdc error: {exc}).")
 
     return (
         len(errors) == 0,
         errors,
+        warnings,
         {
-            "detachment": roster_json.get("detachment", "Standard Detachment"),
-            "strategy": roster_json.get("strategy", ""),
+            "detachments": [
+                {"name": d["name"], "detachment_points": d["detachment_points"]} for d in chosen_dets
+            ],
+            "force_disposition": force_disposition,
+            "strategy": str(roster_json.get("strategy") or ""),
             "total_points": total_points,
             "points_limit": points_limit,
+            "battle_size": battle_size,
             "units": priced_units,
-            "enhancements": priced_enhancements,
             "gaps": hobby_gaps,
         },
     )
+
+
+def _build_prompts(
+    faction_id: str,
+    opponent_faction: str,
+    opponent_notes: str,
+    points_limit: int,
+    prompt_candidates: list[str],
+    detachments: list[dict],
+    enhancements: list[dict],
+    meta: dict,
+) -> tuple[str, str]:
+    battle_size = battle_size_for(points_limit)
+
+    enh_by_det: dict[str, list[dict]] = {}
+    for e in enhancements:
+        enh_by_det.setdefault(e["detachment_id"], []).append(e)
+    det_lines = []
+    for d in detachments:
+        det_lines.append(
+            f"- {d['name']} ({d['detachment_points']} DP) [Force Dispositions: {', '.join(d['force_dispositions']) or '-'}]"
+        )
+        for e in enh_by_det.get(d["id"], []):
+            restr = f" [only: {e['restrictions']}]" if e["restrictions"] else ""
+            det_lines.append(f"    * Enhancement: {e['name']} ({e['points']} pts){restr}")
+
+    meta_block = ""
+    if meta.get("preferred_detachments") or meta.get("core_combos"):
+        meta_block = "\nCOMPETITIVE META BRIEFING:\n"
+        if meta.get("preferred_detachments"):
+            meta_block += "- Proven Detachments: " + "; ".join(meta["preferred_detachments"]) + "\n"
+        if meta.get("core_combos"):
+            meta_block += "- High-performing Meta Synergies:\n  * " + "\n  * ".join(meta["core_combos"]) + "\n"
+
+    system_prompt = f"""You are an expert Warhammer 40,000 (11th Edition) competitive tournament list builder.
+Build an optimized army list for '{faction_id}' to defeat '{opponent_faction}'.
+Battle size: {battle_size}. Points limit: {points_limit} pts (aim for {int(points_limit * 0.96)}-{points_limit} pts).
+{meta_block}
+DETACHMENTS (pick one or more whose Detachment Points total at most {detachment_budget(battle_size)} DP; combined detachments should share a Force Disposition):
+{chr(10).join(det_lines) or '- (none available)'}
+
+STRICT RULES:
+1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts.
+2. Give every unit a weapon `loadout`. If a unit is marked `STATIC ONLY`, you MUST use one of its built weapons.
+3. Enhancements: at most {enhancement_limit(battle_size)}, only from your chosen detachments, only on non-Epic-Hero CHARACTERs, each at most once, one per CHARACTER. Use them to fill leftover points.
+4. Exactly ONE CHARACTER unit has "is_warlord": true.
+5. A Leader may join a unit it can lead: set "attached_to" to that unit's unit_id (the unit must also be in the roster).
+6. Output ONLY valid JSON matching this schema:
+{{
+  "detachments": ["Exact Detachment Name"],
+  "strategy": "Concise 3-4 sentence tactical gameplan explaining how this list counters {opponent_faction}",
+  "units": [
+    {{
+      "unit_id": "exact_id",
+      "models": 6,
+      "is_warlord": false,
+      "loadout": "Recommended weapon loadout",
+      "role": "e.g. Primary Damage Core / Anti-Tank / Scoring",
+      "enhancement": null,
+      "attached_to": null
+    }}
+  ]
+}}"""
+
+    user_prompt = (
+        f"Opponent: {opponent_faction}\n"
+        f"Opponent Notes: {opponent_notes or 'Standard competitive tournament all-comers meta'}\n"
+        f"Build a FULL {points_limit}-point competitive roster with recommended wargear and enhancements.\n\n"
+        f"CANDIDATE UNITS:\n" + "\n".join(prompt_candidates)
+    )
+    return system_prompt, user_prompt
 
 
 async def generate_army_list(
@@ -212,19 +461,23 @@ async def generate_army_list(
     points_limit: int,
     inventory_mode: str,
 ) -> dict:
+    if inventory_mode not in INVENTORY_MODES:
+        raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
+
     units = fetch_units_for_faction(faction_id)
     if not units:
         raise HTTPException(status_code=404, detail="No units found for this faction.")
-
+    detachments = fetch_detachments_for_faction(faction_id)
     enhancements = fetch_enhancements_for_faction(faction_id)
-    enh_lookup = {e["name"].lower(): e for e in enhancements}
+    leader_map = fetch_leader_attachments()
 
     inv = load_inventory()
     faction_inv = inv.get("factions", {}).get(faction_id, {}).get("units", [])
     inv_full_lookup = {u["unit_id"]: u for u in faction_inv}
 
     meta = get_faction_meta(faction_id)
-    avoid_lower = [a.lower() for a in meta.get("avoid_units", [])]
+    avoid_lower = [a.split("(")[0].strip().lower() for a in meta.get("avoid_units", [])]
+    names_by_id = {u["unit_id"]: u["name"] for u in units}
 
     unit_lookup = {}
     prompt_candidates = []
@@ -235,40 +488,29 @@ async def generate_army_list(
         if not opts:
             continue
         u_id = u["unit_id"]
-        unit_lookup[u_id] = u
-
         inv_entry = inv_full_lookup.get(u_id, {})
-        models = inv_entry.get("models", {"battle_ready": 0, "built": 0, "owned": 0})
-        ready = models.get("battle_ready", 0)
-        built = models.get("built", 0)
-        owned = models.get("owned", 0)
+        models = inv_entry.get("models", {})
+        avail = available_models(models, inventory_mode)
+        min_squad = opts[0]["models_min"]
 
-        if inventory_mode == "battle_ready":
-            avail = ready
-        elif inventory_mode == "built":
-            avail = ready + built
-        elif inventory_mode == "owned":
-            avail = ready + built + owned
-        else:
-            avail = 99
-
-        min_squad = opts[0]["models"]
         if inventory_mode != "shopping" and avail < min_squad:
             continue
-
-        if inventory_mode == "shopping" and any(a.split("(")[0].strip() in u["name"].lower() for a in avoid_lower):
+        if inventory_mode == "shopping" and any(a and a in u["name"].lower() for a in avoid_lower):
             continue
+        unit_lookup[u_id] = u
 
         if inventory_mode == "shopping":
             total_available_pool_points = 99999
         else:
             total_available_pool_points += (avail // min_squad) * opts[0]["points"]
 
-        pts_parts = [
-            f"{o['models']} models = {o['points']} pts" + (f" (from copy #{o['unit_count_min']})" if o["unit_count_min"] > 1 else "")
-            for o in opts
-        ]
-        stock_str = f"Available: {avail}" if inventory_mode != "shopping" else f"Owned: {ready + built + owned}"
+        pts_parts = []
+        for o in opts:
+            size = str(o["models"]) if o["models_min"] == o["models"] else f"{o['models_min']}-{o['models']}"
+            copy = f" (from copy #{o['unit_count_min']})" if o["unit_count_min"] > 1 else ""
+            pts_parts.append(f"{size} models = {o['points']} pts{copy}")
+        owned_total = sum(models.get(k, 0) for k in ("battle_ready", "built", "owned"))
+        stock_str = f"Available: {avail}" if inventory_mode != "shopping" else f"Owned: {owned_total}"
 
         if inv_entry.get("magnetized"):
             gear_constraint = " | Build: Magnetized (all weapons available)"
@@ -277,11 +519,15 @@ async def generate_army_list(
         else:
             gear_constraint = ""
 
+        leads = [names_by_id[b] + f" ({b})" for b in leader_map.get(u_id, []) if b in names_by_id]
+        lead_str = f" | Can lead: {', '.join(leads)}" if leads else ""
         note_str = f" | Note: {inv_entry['notes']}" if inv_entry.get("notes") else ""
-        w_str = f" | Weapons: {', '.join(u['weapons'][:5])}" if u["weapons"] else ""
+        stat_str = f" | {u['stats']}" if u["stats"] else ""
+        w_str = f" | Weapons: {', '.join(u['weapons'][:6])}" if u["weapons"] else ""
 
         prompt_candidates.append(
-            f"- ID: {u_id} | {u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | {stock_str}{gear_constraint}{note_str}{w_str}"
+            f"- ID: {u_id} | {u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
+            f"{stock_str}{gear_constraint}{stat_str}{lead_str}{note_str}{w_str}"
         )
 
     if not prompt_candidates:
@@ -290,71 +536,22 @@ async def generate_army_list(
             detail=f"No playable units available in '{inventory_mode}' mode. Switch to 'Owned' or 'Shopping' mode.",
         )
 
-    enh_block = ""
-    if enhancements:
-        enh_lines = [f"- {e['name']} ({e['points']} pts) [Detachment: {e['detachment'] or 'Any'}]" for e in enhancements]
-        enh_block = (
-            "\nAVAILABLE ENHANCEMENTS (max 3 total, 1 per non-Epic-Hero CHARACTER, great for filling remaining 15-80 pts):\n"
-            + "\n".join(enh_lines)
-            + "\n"
-        )
-
-    meta_block = ""
-    if meta.get("preferred_detachments") or meta.get("core_combos"):
-        meta_block = "\n11TH EDITION COMPETITIVE META BRIEFING:\n"
-        if meta.get("preferred_detachments"):
-            meta_block += "- Proven Detachments: " + "; ".join(meta["preferred_detachments"]) + "\n"
-        if meta.get("core_combos"):
-            meta_block += "- High-performing Meta Synergies:\n  * " + "\n  * ".join(meta["core_combos"]) + "\n"
-
-    system_prompt = f"""You are an expert Warhammer 40,000 (11th Edition) competitive tournament list builder.
-Build an optimized army list for '{faction_id}' to defeat '{opponent_faction}'.
-Target Points Limit: {points_limit} pts (reach between {int(points_limit * 0.96)} and {points_limit} pts if available).
-{meta_block}{enh_block}
-STRICT RULES:
-1. Use ONLY units from the candidate list below with exact `unit_id` values and valid model counts.
-2. Specify the optimal weapon `loadout` for every unit. If a unit is marked `STATIC ONLY`, you MUST use one of its built weapons.
-3. Use `enhancements` (up to 3, only on non-Epic-Hero CHARACTERs) to fill leftover points close to {points_limit} pts.
-4. Exactly ONE CHARACTER unit must have `"is_warlord": true`.
-5. Output ONLY valid JSON matching this schema:
-{{
-  "detachment": "Official 11th Edition Detachment Name",
-  "strategy": "Concise 3-4 sentence tactical gameplan explaining how this list counters {opponent_faction}",
-  "units": [
-    {{
-      "unit_id": "exact_id",
-      "models": 6,
-      "is_warlord": false,
-      "loadout": "Recommended primary weapon loadout",
-      "role": "e.g. Primary Damage Core / Anti-Tank / Scoring"
-    }}
-  ],
-  "enhancements": [
-    {{
-      "name": "Exact Enhancement Name",
-      "bearer_unit_id": "character_unit_id"
-    }}
-  ]
-}}"""
-
-    user_prompt = (
-        f"Opponent: {opponent_faction}\n"
-        f"Opponent Notes: {opponent_notes or 'Standard competitive tournament all-comers meta'}\n"
-        f"Build a FULL {points_limit}-point competitive roster with recommended wargear and enhancements.\n\n"
-        f"CANDIDATE UNITS:\n" + "\n".join(prompt_candidates)
+    system_prompt, user_prompt = _build_prompts(
+        faction_id, opponent_faction, opponent_notes, points_limit,
+        prompt_candidates, detachments, enhancements, meta,
     )
-
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
 
     url = f"{ollama_url.rstrip('/')}/api/chat"
-    last_errors = []
-    last_result = {}
+    last_errors: list[str] = ["The model never returned valid JSON."]
+    last_warnings: list[str] = []
+    last_result: dict = {}
 
-    async with httpx.AsyncClient(timeout=180.0) as client:
-        for attempt in range(1, 5):
+    async with httpx.AsyncClient(timeout=300.0) as client:
+        for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 res = await client.post(
                     url,
@@ -367,10 +564,10 @@ STRICT RULES:
                     },
                 )
                 res.raise_for_status()
+                content = res.json().get("message", {}).get("content", "")
             except Exception as e:
-                raise HTTPException(status_code=502, detail=f"Cannot reach Ollama at {url}: {e}")
+                raise HTTPException(status_code=502, detail=f"Ollama request to {url} failed: {e}")
 
-            content = res.json().get("message", {}).get("content", "{}")
             try:
                 parsed = json.loads(content)
             except json.JSONDecodeError:
@@ -378,28 +575,42 @@ STRICT RULES:
                 messages.append({"role": "user", "content": "Invalid JSON. Respond strictly with raw JSON."})
                 continue
 
-            is_valid, errors, priced_result = validate_and_price_roster(
+            is_valid, errors, warnings, priced_result = validate_and_price_roster(
                 parsed,
+                faction_id,
                 unit_lookup,
-                enh_lookup,
+                detachments,
+                enhancements,
                 inv_full_lookup,
                 points_limit,
                 inventory_mode,
                 total_available_pool_points,
             )
-            last_errors = errors
-            last_result = priced_result
+            # Keep the most complete attempt to show if the model never gets it right.
+            if priced_result["units"] or not last_result.get("units"):
+                last_errors, last_warnings, last_result = errors, warnings, priced_result
 
             if is_valid:
-                priced_result["attempts"] = attempt
-                priced_result["warnings"] = []
+                priced_result.update(attempts=attempt, valid=True, errors=[], warnings=warnings)
                 return priced_result
 
             messages.append({"role": "assistant", "content": content})
             feedback = "Your roster has validation issues:\n- " + "\n- ".join(errors)
-            feedback += "\nFix all issues (adjust unit counts, loadouts, or enhancements to reach ~2000 pts) and return the complete corrected JSON."
+            feedback += (
+                f"\nFix all issues (adjust units, model counts, loadouts, detachments or enhancements; "
+                f"stay between {int(points_limit * 0.96)} and {points_limit} pts) and return the complete corrected JSON."
+            )
             messages.append({"role": "user", "content": feedback})
 
-    last_result["attempts"] = 4
-    last_result["warnings"] = last_errors
-    return last_result
+    result = last_result or {
+        "detachments": [],
+        "force_disposition": None,
+        "strategy": "",
+        "total_points": 0,
+        "points_limit": points_limit,
+        "battle_size": battle_size_for(points_limit),
+        "units": [],
+        "gaps": [],
+    }
+    result.update(attempts=MAX_ATTEMPTS, valid=False, errors=last_errors, warnings=last_warnings)
+    return result

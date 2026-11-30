@@ -4,11 +4,20 @@ let onlyOwned = false;
 let lastGeneratedRoster = null;
 
 function esc(str) {
-  return String(str || "")
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, "\"");
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function readJson(res) {
+  try {
+    return await res.json();
+  } catch {
+    return { detail: `${res.status} ${res.statusText}` };
+  }
 }
 
 document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -20,9 +29,50 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   });
 });
 
+// --- Remembered settings (per browser) ---------------------------------------
+// Form fields whose last value is restored on the next visit.
+const REMEMBERED_FIELDS = [
+  "faction-select", "ollama-url", "ollama-model", "builder-faction",
+  "inventory-mode", "opponent-faction", "opponent-notes", "points-limit"
+];
+const SETTINGS_KEY = "vibehammer.settings";
+
+function loadSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function rememberField(id) {
+  const settings = loadSettings();
+  settings[id] = document.getElementById(id).value;
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // storage unavailable (e.g. private mode): just don't remember
+  }
+}
+
+// Selects the remembered value if the list offers it; returns whether it did.
+function restoreField(id) {
+  const value = loadSettings()[id];
+  const el = document.getElementById(id);
+  if (value === undefined || value === null) return false;
+  if (el.tagName === "SELECT" && ![...el.options].some(o => o.value === value)) return false;
+  el.value = value;
+  return true;
+}
+
+REMEMBERED_FIELDS.forEach(id => {
+  document.getElementById(id).addEventListener("change", () => rememberField(id));
+});
+
 async function loadOllamaModels() {
   const url = document.getElementById("ollama-url").value;
   const sel = document.getElementById("ollama-model");
+  const wanted = loadSettings()["ollama-model"] || sel.value;
   try {
     const res = await fetch("/api/ollama/models?ollama_url=" + encodeURIComponent(url));
     const models = await res.json();
@@ -34,6 +84,9 @@ async function loadOllamaModels() {
         opt.textContent = m;
         sel.appendChild(opt);
       });
+      if (models.includes(wanted)) sel.value = wanted;
+    } else {
+      console.warn("Could not fetch Ollama models:", models.error || models);
     }
   } catch (e) {
     console.warn("Could not fetch Ollama models:", e);
@@ -89,7 +142,9 @@ async function populateFactionDropdowns(keepSelection = false) {
 }
 
 async function init() {
+  ["ollama-url", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
   await populateFactionDropdowns(false);
+  ["faction-select", "builder-faction", "opponent-faction"].forEach(restoreField);
   const sel = document.getElementById("faction-select");
   if (sel.options.length > 0) {
     currentFaction = sel.value;
@@ -120,29 +175,46 @@ function updateStats() {
   document.getElementById("stat-owned").textContent = owned;
 }
 
-async function saveUnit(u) {
+// Saves run one after another so a fast series of clicks reaches the server in order.
+let saveQueue = Promise.resolve();
+
+function saveUnit(u) {
+  const payload = JSON.stringify({
+    faction_id: currentFaction,
+    unit_id: u.unit_id,
+    unit_name: u.name,
+    battle_ready: u.battle_ready,
+    built: u.built,
+    owned: u.owned,
+    magnetized: u.magnetized,
+    built_loadouts: u.built_loadouts || [],
+    notes: u.notes
+  });
   const statusEl = document.getElementById("save-status");
   statusEl.textContent = "Saving...";
   statusEl.style.color = "#f59e0b";
-  await fetch("/api/inventory/update", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      faction_id: currentFaction,
-      unit_id: u.unit_id,
-      unit_name: u.name,
-      battle_ready: u.battle_ready,
-      built: u.built,
-      owned: u.owned,
-      magnetized: u.magnetized,
-      built_loadouts: u.built_loadouts || [],
-      notes: u.notes
-    })
-  });
-  statusEl.textContent = "✓ Saved to inventory.json";
-  statusEl.style.color = "#10b981";
   updateStats();
-  await populateFactionDropdowns(true);
+
+  saveQueue = saveQueue.then(async () => {
+    try {
+      const res = await fetch("/api/inventory/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload
+      });
+      if (!res.ok) {
+        const detail = (await readJson(res)).detail;
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      statusEl.textContent = "✓ Saved to inventory.json";
+      statusEl.style.color = "#10b981";
+      await populateFactionDropdowns(true);
+    } catch (err) {
+      statusEl.textContent = "✗ Save failed: " + (err.message || err);
+      statusEl.style.color = "#f87171";
+    }
+  });
+  return saveQueue;
 }
 
 function render() {
@@ -250,33 +322,35 @@ function render() {
   });
 }
 
+function detachmentLabel(r) {
+  const dets = (r.detachments || []).map(d => `${d.name} (${d.detachment_points} DP)`).join(" + ");
+  return dets || "No detachment";
+}
+
 function copyRosterText() {
   if (!lastGeneratedRoster) return;
   const r = lastGeneratedRoster;
   const lines = [
-    `Detachment: ${r.detachment}`,
-    `Points: ${r.total_points} / ${r.points_limit}`,
+    `Detachments: ${detachmentLabel(r)}`,
+    `Points: ${r.total_points} / ${r.points_limit} (${r.battle_size})`,
     ""
   ];
-  r.units.forEach(u => {
+  (r.units || []).forEach(u => {
     const wl = u.is_warlord ? " [WARLORD]" : "";
     const gear = u.loadout ? ` - ${u.loadout}` : "";
-    lines.push(`${u.models}x ${u.name}${wl}${gear} (${u.points} pts)`);
+    const enh = u.enhancement ? ` + ${u.enhancement.name} (+${u.enhancement.points})` : "";
+    const lead = u.attached_to_name ? ` (leading ${u.attached_to_name})` : "";
+    lines.push(`${u.models}x ${u.name}${wl}${enh}${lead}${gear} (${u.points} pts)`);
   });
-  if (r.enhancements && r.enhancements.length > 0) {
-    lines.push("", "Enhancements:");
-    r.enhancements.forEach(e => {
-      lines.push(`- ${e.name} on ${e.bearer_name} (+${e.points} pts)`);
-    });
-  }
-  navigator.clipboard.writeText(lines.join(String.fromCharCode(10)));
-  alert("Army list copied to clipboard!");
+  navigator.clipboard.writeText(lines.join("\n"))
+    .then(() => alert("Army list copied to clipboard!"))
+    .catch(err => alert("Could not copy: " + err));
 }
 
 document.getElementById("save-meta-btn").addEventListener("click", async () => {
   const factionId = document.getElementById("builder-faction").value;
-  const splitLines = id => document.getElementById(id).value.split(String.fromCharCode(10)).map(s => s.trim()).filter(Boolean);
-  await fetch("/api/meta/" + encodeURIComponent(factionId), {
+  const splitLines = id => document.getElementById(id).value.split("\n").map(s => s.trim()).filter(Boolean);
+  const res = await fetch("/api/meta/" + encodeURIComponent(factionId), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -286,8 +360,8 @@ document.getElementById("save-meta-btn").addEventListener("click", async () => {
     })
   });
   const statusEl = document.getElementById("save-status");
-  statusEl.textContent = "✓ Meta briefing saved";
-  statusEl.style.color = "#10b981";
+  statusEl.textContent = res.ok ? "✓ Meta briefing saved" : "✗ Saving meta briefing failed";
+  statusEl.style.color = res.ok ? "#10b981" : "#f87171";
 });
 
 document.getElementById("generate-btn").addEventListener("click", async () => {
@@ -312,9 +386,10 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       })
     });
 
-    const data = await res.json();
+    const data = await readJson(res);
     if (!res.ok) {
-      out.innerHTML = `<div class="warn-box"><strong>Error:</strong> ${esc(data.detail || "Unknown error")}</div>`;
+      const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+      out.innerHTML = `<div class="warn-box"><strong>Error:</strong> ${esc(detail || "Unknown error")}</div>`;
       return;
     }
 
@@ -322,49 +397,43 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
     let html = `
       <div class="roster-header">
         <div>
-          <h2 style="margin:0; font-size:1.2rem;">${esc(data.detachment)}</h2>
+          <h2 style="margin:0; font-size:1.2rem;">${esc(detachmentLabel(data))}</h2>
           <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">
-            Points: <strong style="color:#10b981;">${data.total_points} / ${data.points_limit}</strong> (Attempts: ${data.attempts})
+            Points: <strong style="color:${data.valid ? "#10b981" : "#f87171"};">${esc(data.total_points)} / ${esc(data.points_limit)}</strong>
+            (${esc(data.battle_size)}${data.force_disposition ? ", " + esc(data.force_disposition) : ""}, attempts: ${esc(data.attempts)})
           </div>
         </div>
         <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
       </div>
     `;
 
+    if (data.errors && data.errors.length > 0) {
+      html += `<div class="warn-box"><strong>This list is NOT legal — the model could not fix these issues:</strong><ul>${data.errors.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
+    }
     if (data.warnings && data.warnings.length > 0) {
-      html += `<div class="warn-box"><strong>Validation Warnings:</strong><ul>${data.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
+      html += `<div class="warn-box"><strong>Warnings:</strong><ul>${data.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
     }
 
     if (data.strategy) {
       html += `<p style="background:#12141a; padding:12px; border-radius:8px; font-size:0.92rem; line-height:1.5; margin-top:0;"><strong>Tactical Gameplan:</strong> ${esc(data.strategy)}</p>`;
     }
 
-    data.units.forEach(u => {
+    (data.units || []).forEach(u => {
       const gearLine = u.loadout ? `<div style="font-size:0.82rem; color:#93c5fd; margin-top:2px;">⚔️ ${esc(u.loadout)}</div>` : "";
+      const enhLine = u.enhancement ? `<div style="font-size:0.82rem; color:#c4b5fd; margin-top:2px;">✨ ${esc(u.enhancement.name)} (+${esc(u.enhancement.points)} pts)</div>` : "";
+      const leadLine = u.attached_to_name ? `<div style="font-size:0.82rem; color:var(--muted); margin-top:2px;">↳ leading ${esc(u.attached_to_name)}</div>` : "";
       html += `
         <div class="roster-item">
           <div>
-            <strong>${u.models}× ${esc(u.name)}</strong>
+            <strong>${esc(u.models)}× ${esc(u.name)}</strong>
             ${u.is_warlord ? '<span class="badge badge-wl">WARLORD</span>' : ''}
-            ${gearLine}
+            ${gearLine}${enhLine}${leadLine}
             <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${esc(u.role)}</div>
           </div>
-          <div style="font-weight:700; color:#e5e7eb;">${u.points} pts</div>
+          <div style="font-weight:700; color:#e5e7eb;">${esc(u.points)} pts</div>
         </div>
       `;
     });
-
-    if (data.enhancements && data.enhancements.length > 0) {
-      html += `<div style="margin-top:12px; margin-bottom:6px; font-weight:600; font-size:0.9rem; color:#c4b5fd;">✨ Enhancements</div>`;
-      data.enhancements.forEach(e => {
-        html += `
-          <div class="roster-item" style="border-color:#4c1d95;">
-            <div><strong>${esc(e.name)}</strong> <span style="font-size:0.82rem; color:var(--muted);">→ ${esc(e.bearer_name)}</span></div>
-            <div style="font-weight:700; color:#c4b5fd;">+${e.points} pts</div>
-          </div>
-        `;
-      });
-    }
 
     if (data.gaps && data.gaps.length > 0) {
       html += `<div class="gap-box"><strong>🛠️ Hobby & Shopping Checklist:</strong><ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">`;
@@ -373,7 +442,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
         if (g.to_paint > 0) tasks.push(`${g.to_paint}× to paint`);
         if (g.to_build > 0) tasks.push(`${g.to_build}× to build & paint`);
         if (g.to_buy > 0) tasks.push(`<strong style="color:#f87171;">${g.to_buy}× to buy</strong>`);
-        html += `<li><strong>${esc(g.name)}</strong> (need ${g.needed}, ready ${g.battle_ready}): ${tasks.join(", ")}</li>`;
+        html += `<li><strong>${esc(g.name)}</strong> (need ${esc(g.needed)}, ready ${esc(g.battle_ready)}): ${tasks.join(", ")}</li>`;
       });
       html += `</ul></div>`;
     }
@@ -391,6 +460,7 @@ document.getElementById("faction-select").addEventListener("change", e => loadUn
 document.getElementById("builder-faction").addEventListener("change", e => loadMetaForBuilderFaction(e.target.value));
 document.getElementById("search-input").addEventListener("input", render);
 document.getElementById("refresh-models-btn").addEventListener("click", loadOllamaModels);
+document.getElementById("ollama-url").addEventListener("change", loadOllamaModels);
 document.getElementById("filter-owned-btn").addEventListener("click", e => {
   onlyOwned = !onlyOwned;
   e.target.classList.toggle("active", onlyOwned);

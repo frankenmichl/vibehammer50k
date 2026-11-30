@@ -1,11 +1,13 @@
+from typing import Literal
+
 import httpx
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
-from database import fetch_all_faction_ids, fetch_units_for_faction
+from database import DatabaseMissingError, fetch_all_faction_ids, fetch_units_for_faction
 from inventory import get_faction_model_counts, load_inventory, update_unit_inventory
 from list_builder import generate_army_list
 from meta import get_faction_meta, save_faction_meta
@@ -14,13 +16,18 @@ app = FastAPI(title="Vibehammer 50.000")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+@app.exception_handler(DatabaseMissingError)
+async def database_missing_handler(request: Request, exc: DatabaseMissingError):
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
 class UpdateInventoryRequest(BaseModel):
     faction_id: str
     unit_id: str
     unit_name: str
-    battle_ready: int
-    built: int
-    owned: int
+    battle_ready: int = Field(ge=0)
+    built: int = Field(ge=0)
+    owned: int = Field(ge=0)
     magnetized: bool = False
     built_loadouts: list[str] = []
     notes: str = ""
@@ -38,8 +45,8 @@ class GenerateRequest(BaseModel):
     faction_id: str
     opponent_faction: str
     opponent_notes: str = ""
-    points_limit: int = 2000
-    inventory_mode: str = "built"
+    points_limit: int = Field(default=2000, ge=250, le=5000)
+    inventory_mode: Literal["battle_ready", "built", "owned", "shopping"] = "built"
 
 
 @app.get("/")
@@ -78,7 +85,8 @@ def api_units(faction_id: str):
         models = saved.get("models", {"battle_ready": 0, "built": 0, "owned": 0})
         opts = u["point_options"]
         pts_display = ", ".join(
-            f"{o['models']} models = {o['points']} pts"
+            (str(o["models"]) if o["models_min"] == o["models"] else f"{o['models_min']}-{o['models']}")
+            + f" models = {o['points']} pts"
             + (f" (copy #{o['unit_count_min']}+)" if o["unit_count_min"] > 1 else "")
             for o in opts
         ) or u["raw_points"]
@@ -152,5 +160,11 @@ async def api_generate(req: GenerateRequest):
 
 
 if __name__ == "__main__":
+    import os
     import uvicorn
-    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run(
+        "app:app",
+        host=os.environ.get("BIND", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "8000")),
+        reload=True,
+    )

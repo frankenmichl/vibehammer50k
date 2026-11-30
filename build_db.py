@@ -1,217 +1,236 @@
+"""Build wh40k.db from the embedded wh40kdc (11th edition) dataset.
+
+Unit, weapon and ability ids are only unique *within* a faction (a Rhino exists
+for several factions), so every table is keyed by (faction_id, id).
+"""
 import json
+import os
 import sqlite3
+
 from wh40kdc import Dataset
 
-DB_PATH = "wh40k.db"
+from config import DB_PATH
+
+SCHEMA = """
+CREATE TABLE units (
+    faction_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    name TEXT,
+    keywords TEXT,
+    faction_keywords TEXT,
+    points_json TEXT,
+    stats_json TEXT,
+    PRIMARY KEY (faction_id, id)
+);
+
+CREATE TABLE weapons (
+    faction_id TEXT NOT NULL,
+    unit_id TEXT NOT NULL,
+    weapon_id TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    name TEXT,
+    type TEXT,
+    range TEXT,
+    attacks TEXT,
+    skill TEXT,
+    strength TEXT,
+    ap TEXT,
+    damage TEXT,
+    keywords TEXT,
+    PRIMARY KEY (faction_id, unit_id, weapon_id, profile)
+);
+
+CREATE TABLE abilities (
+    faction_id TEXT NOT NULL,
+    unit_id TEXT NOT NULL,
+    ability_id TEXT NOT NULL,
+    name TEXT,
+    phases TEXT,
+    description TEXT,
+    PRIMARY KEY (faction_id, unit_id, ability_id)
+);
+
+CREATE TABLE detachments (
+    faction_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    name TEXT,
+    detachment_points INTEGER,
+    force_dispositions TEXT,
+    PRIMARY KEY (faction_id, id)
+);
+
+CREATE TABLE enhancements (
+    faction_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    detachment_id TEXT,
+    detachment TEXT,
+    name TEXT,
+    points INTEGER,
+    restrictions TEXT,
+    description TEXT,
+    PRIMARY KEY (faction_id, id)
+);
+
+CREATE TABLE leader_attachments (
+    leader_id TEXT NOT NULL,
+    bodyguard_id TEXT NOT NULL,
+    PRIMARY KEY (leader_id, bodyguard_id)
+);
+
+CREATE INDEX idx_units_name ON units(name);
+CREATE INDEX idx_weapons_unit ON weapons(faction_id, unit_id);
+"""
 
 
-def get_raw_dict(obj) -> dict:
-    for attr in ("raw", "data", "_raw", "_data", "_d"):
-        val = getattr(obj, attr, None)
-        if isinstance(val, dict):
-            return val
-    if hasattr(obj, "to_dict"):
-        return obj.to_dict()
-    return {}
+def fmt_keyword(kw) -> str:
+    if isinstance(kw, dict):
+        name = str(kw.get("keyword_id", ""))
+        value = (kw.get("parameters") or {}).get("value")
+        return f"{name} {value}" if value is not None else name
+    return str(kw)
 
 
-def build_sqlite_from_40kdc() -> None:
+def fmt_range(rng) -> str:
+    if isinstance(rng, (int, float)):
+        return f'{rng}"'
+    return str(rng if rng is not None else "-")
+
+
+def fmt_skill(stats: dict) -> str:
+    skill = stats.get("BS", stats.get("WS"))
+    return f"{skill}+" if isinstance(skill, int) else str(skill if skill is not None else "-")
+
+
+def describe_ability(ability) -> str:
+    if ability is None:
+        return ""
+    try:
+        return ability.describe()
+    except Exception:
+        return str(ability.raw.get("community_notes", "")) if hasattr(ability, "raw") else ""
+
+
+def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
     print("Loading embedded 40kdc dataset (11th Edition)...")
     ds = Dataset.embedded()
 
-    unit_to_faction: dict[str, str] = {}
-    for faction in getattr(ds, "factions", []):
-        f_raw = get_raw_dict(faction)
-        f_id = getattr(faction, "id", f_raw.get("id", ""))
-        for u in getattr(faction, "units", []):
-            u_raw = get_raw_dict(u)
-            u_id = getattr(u, "id", u_raw.get("id", ""))
-            if u_id and f_id:
-                unit_to_faction[u_id] = f_id
-
-    conn = sqlite3.connect(DB_PATH)
+    tmp_path = f"{db_path}.tmp"
+    if os.path.exists(tmp_path):
+        os.remove(tmp_path)
+    conn = sqlite3.connect(tmp_path)
     cur = conn.cursor()
+    cur.executescript(SCHEMA)
 
-    cur.executescript("""
-        DROP TABLE IF EXISTS units;
-        DROP TABLE IF EXISTS weapons;
-        DROP TABLE IF EXISTS abilities;
-        DROP TABLE IF EXISTS enhancements;
-
-        CREATE TABLE units (
-            id TEXT PRIMARY KEY,
-            faction_id TEXT,
-            name TEXT,
-            keywords TEXT,
-            points_json TEXT,
-            stats_json TEXT
-        );
-
-        CREATE TABLE weapons (
-            id TEXT PRIMARY KEY,
-            unit_id TEXT,
-            name TEXT,
-            range TEXT,
-            attacks TEXT,
-            skill TEXT,
-            strength TEXT,
-            ap TEXT,
-            damage TEXT,
-            keywords TEXT,
-            FOREIGN KEY(unit_id) REFERENCES units(id)
-        );
-
-        CREATE TABLE abilities (
-            id TEXT PRIMARY KEY,
-            unit_id TEXT,
-            name TEXT,
-            phases TEXT,
-            description TEXT,
-            FOREIGN KEY(unit_id) REFERENCES units(id)
-        );
-
-        CREATE TABLE enhancements (
-            id TEXT PRIMARY KEY,
-            faction_id TEXT,
-            detachment TEXT,
-            name TEXT,
-            points INTEGER,
-            description TEXT
-        );
-
-        CREATE INDEX idx_units_faction ON units(faction_id);
-        CREATE INDEX idx_units_name ON units(name);
-        CREATE INDEX idx_enh_faction ON enhancements(faction_id);
-    """)
-
-    unit_count = 0
-    weapon_count = 0
-
+    unit_count = weapon_count = ability_count = 0
     for unit in ds.units:
-        raw = get_raw_dict(unit)
-        u_id = getattr(unit, "id", raw.get("id", ""))
-        u_name = getattr(unit, "name", raw.get("name", ""))
-
-        faction_obj = getattr(unit, "faction", None)
-        faction_id = (
-            getattr(faction_obj, "id", None)
-            or raw.get("faction_id")
-            or unit_to_faction.get(u_id, "")
-        )
-
-        kw_list = getattr(unit, "keywords", raw.get("keywords", []))
-        keywords = ", ".join(str(k) for k in kw_list)
-
-        points_data = getattr(unit, "points", raw.get("points", raw.get("costs", {})))
-        stats_data = getattr(unit, "models", raw.get("models", raw.get("stats", {})))
-
-        points_json = json.dumps(points_data, default=str, ensure_ascii=False)
-        stats_json = json.dumps(stats_data, default=str, ensure_ascii=False)
-
+        f_id = unit.faction_id
         cur.execute(
-            "INSERT OR REPLACE INTO units VALUES (?, ?, ?, ?, ?, ?)",
-            (u_id, faction_id, u_name, keywords, points_json, stats_json),
+            "INSERT INTO units VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                f_id,
+                unit.id,
+                unit.name,
+                ", ".join(unit.keywords or []),
+                ", ".join(unit.faction_keywords or []),
+                json.dumps(unit.points or [], ensure_ascii=False),
+                json.dumps(unit.profiles or [], ensure_ascii=False),
+            ),
         )
         unit_count += 1
 
-        for idx, w in enumerate(getattr(unit, "weapons", [])):
-            w_raw = get_raw_dict(w)
-            w_id = getattr(w, "id", w_raw.get("id", f"w_{idx}"))
-            w_name = getattr(w, "name", w_raw.get("name", ""))
-            w_kw = getattr(w, "keywords", w_raw.get("keywords", []))
+        for weapon in unit.weapons or []:
+            for idx, prof in enumerate(weapon.profiles or []):
+                stats = prof.get("stats", {})
+                cur.execute(
+                    "INSERT OR IGNORE INTO weapons VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        f_id,
+                        unit.id,
+                        weapon.id,
+                        prof.get("name") or str(idx),
+                        weapon.name,
+                        weapon.type,
+                        fmt_range(prof.get("range")),
+                        str(stats.get("A", "-")),
+                        fmt_skill(stats),
+                        str(stats.get("S", "-")),
+                        str(stats.get("AP", "-")),
+                        str(stats.get("D", "-")),
+                        ", ".join(fmt_keyword(k) for k in prof.get("keywords") or []),
+                    ),
+                )
+                weapon_count += 1
 
+        for ab in unit.abilities or []:
             cur.execute(
-                "INSERT OR REPLACE INTO weapons VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO abilities VALUES (?, ?, ?, ?, ?, ?)",
                 (
-                    f"{u_id}__{w_id}",
-                    u_id,
-                    w_name,
-                    str(getattr(w, "range", w_raw.get("range", "-"))),
-                    str(getattr(w, "attacks", w_raw.get("attacks", "-"))),
-                    str(getattr(w, "skill", w_raw.get("skill", w_raw.get("bs", w_raw.get("ws", "-"))))),
-                    str(getattr(w, "strength", w_raw.get("strength", "-"))),
-                    str(getattr(w, "ap", w_raw.get("ap", "-"))),
-                    str(getattr(w, "damage", w_raw.get("damage", "-"))),
-                    ", ".join(str(k) for k in w_kw),
+                    f_id,
+                    unit.id,
+                    ab.id,
+                    ab.name,
+                    ", ".join(str(p) for p in (ab.phases or [])),
+                    describe_ability(ab),
                 ),
             )
-            weapon_count += 1
+            ability_count += 1
 
-        for idx, ab in enumerate(getattr(unit, "abilities", [])):
-            ab_raw = get_raw_dict(ab)
-            ab_id = getattr(ab, "id", ab_raw.get("id", f"ab_{idx}"))
-            ab_name = getattr(ab, "name", ab_raw.get("name", ""))
-            desc = (
-                ab.describe()
-                if hasattr(ab, "describe")
-                else str(getattr(ab, "description", ab_raw.get("description", "")))
-            )
-            phases = ", ".join(str(p) for p in getattr(ab, "phases", []))
-
-            cur.execute(
-                "INSERT OR REPLACE INTO abilities VALUES (?, ?, ?, ?, ?)",
-                (f"{u_id}__{ab_id}", u_id, ab_name, phases, desc),
-            )
-
-    enh_count = 0
-    seen_enh_ids = set()
-
-    # Source A: top-level ds.enhancements
-    for enh in getattr(ds, "enhancements", []):
-        e_raw = get_raw_dict(enh)
-        e_id = getattr(enh, "id", e_raw.get("id", f"enh_{enh_count}"))
-        e_name = getattr(enh, "name", e_raw.get("name", ""))
-        f_obj = getattr(enh, "faction", None)
-        f_id = getattr(f_obj, "id", None) or e_raw.get("faction_id", "")
-        det = getattr(enh, "detachment", e_raw.get("detachment", ""))
-        det_name = getattr(det, "name", str(det)) if det else ""
-        pts = int(getattr(enh, "points", e_raw.get("points", e_raw.get("cost", 0))) or 0)
-        desc = (
-            enh.describe()
-            if hasattr(enh, "describe")
-            else str(getattr(enh, "description", e_raw.get("description", "")))
+    # Detachments and enhancements are plain dicts. Enhancements are linked to a
+    # faction through the detachment that lists them (chapter detachments such as
+    # Gladius exist once per chapter).
+    enh_by_id = {e["id"]: e for e in ds.enhancements}
+    det_count = enh_count = 0
+    for det in ds.detachments:
+        f_id = det["faction_id"]
+        cur.execute(
+            "INSERT OR IGNORE INTO detachments VALUES (?, ?, ?, ?, ?)",
+            (
+                f_id,
+                det["id"],
+                det["name"],
+                det.get("detachment_points"),
+                json.dumps(det.get("force_dispositions") or []),
+            ),
         )
-
-        if e_name and pts > 0 and e_id not in seen_enh_ids:
-            seen_enh_ids.add(e_id)
+        det_count += 1
+        for enh_id in det.get("enhancement_ids") or []:
+            enh = enh_by_id.get(enh_id)
+            if not enh:
+                continue
+            try:
+                ability = ds.abilities.get_any(enh.get("ability_id")) if enh.get("ability_id") else None
+            except Exception:
+                ability = None
             cur.execute(
-                "INSERT OR REPLACE INTO enhancements VALUES (?, ?, ?, ?, ?, ?)",
-                (e_id, f_id, det_name, e_name, pts, desc),
+                "INSERT OR IGNORE INTO enhancements VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    f_id,
+                    enh_id,
+                    det["id"],
+                    det["name"],
+                    enh["name"],
+                    int(enh.get("cost") or 0),
+                    ", ".join(enh.get("keyword_restrictions") or []),
+                    describe_ability(ability),
+                ),
             )
-            enh_count += 1
+            enh_count += cur.rowcount
 
-    # Source B: nested inside ds.detachments
-    for det in getattr(ds, "detachments", []):
-        d_raw = get_raw_dict(det)
-        det_name = getattr(det, "name", d_raw.get("name", ""))
-        f_obj = getattr(det, "faction", None)
-        f_id = getattr(f_obj, "id", None) or d_raw.get("faction_id", "")
-        for idx, enh in enumerate(getattr(det, "enhancements", [])):
-            e_raw = get_raw_dict(enh)
-            e_id = getattr(enh, "id", e_raw.get("id", f"{det_name}_enh_{idx}"))
-            e_name = getattr(enh, "name", e_raw.get("name", ""))
-            pts = int(getattr(enh, "points", e_raw.get("points", e_raw.get("cost", 0))) or 0)
-            desc = (
-                enh.describe()
-                if hasattr(enh, "describe")
-                else str(getattr(enh, "description", e_raw.get("description", "")))
+    for la in ds.leader_attachments:
+        for bg_id in la.get("eligible_bodyguard_ids") or []:
+            cur.execute(
+                "INSERT OR IGNORE INTO leader_attachments VALUES (?, ?)",
+                (la["leader_id"], bg_id),
             )
-            if e_name and pts > 0 and e_id not in seen_enh_ids:
-                seen_enh_ids.add(e_id)
-                cur.execute(
-                    "INSERT OR REPLACE INTO enhancements VALUES (?, ?, ?, ?, ?, ?)",
-                    (e_id, f_id, det_name, e_name, pts, desc),
-                )
-                enh_count += 1
 
     conn.commit()
-    f_count = cur.execute(
-        "SELECT COUNT(DISTINCT faction_id) FROM units WHERE faction_id != ''"
-    ).fetchone()[0]
+    f_count = cur.execute("SELECT COUNT(DISTINCT faction_id) FROM units").fetchone()[0]
     conn.close()
+    os.replace(tmp_path, db_path)
+
     print(
-        f"Done! Stored {unit_count} units across {f_count} factions, "
-        f"{weapon_count} weapon profiles, and {enh_count} enhancements."
+        f"Done! Stored {unit_count} units across {f_count} factions, {weapon_count} weapon profiles, "
+        f"{ability_count} abilities, {det_count} detachments and {enh_count} enhancements."
     )
 
 

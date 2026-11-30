@@ -1,9 +1,17 @@
 import json
 import sqlite3
+from contextlib import closing
+
 from config import DB_PATH
 
 
+class DatabaseMissingError(RuntimeError):
+    pass
+
+
 def get_connection() -> sqlite3.Connection:
+    if not DB_PATH.exists():
+        raise DatabaseMissingError(f"{DB_PATH.name} not found. Build it first with 'make db'.")
     return sqlite3.connect(DB_PATH)
 
 
@@ -38,107 +46,114 @@ def parse_points_options(points_json_str: str) -> list[dict]:
     return sorted(options, key=lambda x: (x["unit_count_min"], x["models"], x["points"]))
 
 
+def format_stats(stats_json: str) -> str:
+    """Compact datasheet line, e.g. 'M10 T5 Sv3+ 4++ W3 Ld6+ OC2'."""
+    try:
+        profiles = json.loads(stats_json) or []
+    except Exception:
+        return ""
+    parts = []
+    for p in profiles[:2]:
+        if not isinstance(p, dict):
+            continue
+        line = f"M{p.get('M', '-')} T{p.get('T', '-')} Sv{p.get('Sv', '-')}+"
+        if p.get("invuln_sv"):
+            line += f" {p['invuln_sv']}++"
+        line += f" W{p.get('W', '-')} Ld{p.get('Ld', '-')}+ OC{p.get('OC', '-')}"
+        parts.append(line)
+    return " / ".join(parts)
+
+
 def fetch_all_faction_ids() -> list[str]:
-    conn = get_connection()
-    cur = conn.cursor()
-    rows = cur.execute(
-        "SELECT DISTINCT faction_id FROM units WHERE faction_id != '' ORDER BY faction_id"
-    ).fetchall()
-    conn.close()
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT faction_id FROM units WHERE faction_id != '' ORDER BY faction_id"
+        ).fetchall()
     return [r[0] for r in rows]
 
 
 def fetch_units_for_faction(faction_id: str) -> list[dict]:
-    conn = get_connection()
-    cur = conn.cursor()
-    rows = cur.execute(
-        "SELECT id, name, keywords, points_json, stats_json FROM units WHERE faction_id = ? ORDER BY name",
-        (faction_id,),
-    ).fetchall()
-
-    weapon_rows = cur.execute(
-        """SELECT w.unit_id, w.name, w.range, w.attacks, w.strength, w.ap, w.damage
-           FROM weapons w JOIN units u ON w.unit_id = u.id
-           WHERE u.faction_id = ?""",
-        (faction_id,),
-    ).fetchall()
-    conn.close()
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            "SELECT id, name, keywords, points_json, stats_json FROM units WHERE faction_id = ? ORDER BY name",
+            (faction_id,),
+        ).fetchall()
+        weapon_rows = conn.execute(
+            """SELECT unit_id, name, profile, range, attacks, skill, strength, ap, damage, keywords
+               FROM weapons WHERE faction_id = ? ORDER BY unit_id, name, profile""",
+            (faction_id,),
+        ).fetchall()
 
     weapons_by_unit: dict[str, list[str]] = {}
     weapon_names_by_unit: dict[str, list[str]] = {}
-    for w_uid, w_name, w_rng, w_atk, w_str, w_ap, w_dmg in weapon_rows:
+    for w_uid, w_name, w_prof, w_rng, w_atk, w_skill, w_str, w_ap, w_dmg, w_kw in weapon_rows:
+        label = w_name if w_prof in ("", w_name) else f"{w_name} [{w_prof}]"
+        kw = f",{w_kw}" if w_kw else ""
         weapons_by_unit.setdefault(w_uid, []).append(
-            f"{w_name}(R:{w_rng},A:{w_atk},S:{w_str},AP:{w_ap},D:{w_dmg})"
+            f"{label}(R:{w_rng},A:{w_atk},{w_skill},S:{w_str},AP:{w_ap},D:{w_dmg}{kw})"
         )
-        if w_name and w_name not in weapon_names_by_unit.get(w_uid, []):
-            weapon_names_by_unit.setdefault(w_uid, []).append(w_name)
+        names = weapon_names_by_unit.setdefault(w_uid, [])
+        if w_name and w_name not in names:
+            names.append(w_name)
 
     units = []
     for u_id, name, keywords, points_json, stats_json in rows:
-        opts = parse_points_options(points_json)
         units.append({
             "unit_id": u_id,
             "name": name,
             "keywords": keywords or "",
-            "point_options": opts,
+            "point_options": parse_points_options(points_json),
             "raw_points": points_json,
-            "stats": stats_json,
+            "stats": format_stats(stats_json),
             "weapons": weapons_by_unit.get(u_id, []),
             "weapon_names": weapon_names_by_unit.get(u_id, []),
         })
     return units
 
 
-def fetch_enhancements_for_faction(faction_id: str) -> list[dict]:
-    """Fetches faction enhancements from SQLite or falls back to wh40kdc detachments."""
-    conn = get_connection()
-    cur = conn.cursor()
-    try:
-        rows = cur.execute(
-            "SELECT id, detachment, name, points, description FROM enhancements WHERE faction_id = ? ORDER BY points",
+def fetch_detachments_for_faction(faction_id: str) -> list[dict]:
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            "SELECT id, name, detachment_points, force_dispositions FROM detachments WHERE faction_id = ? ORDER BY name",
             (faction_id,),
         ).fetchall()
-    except sqlite3.OperationalError:
-        rows = []
-    conn.close()
+    return [
+        {
+            "id": r[0],
+            "name": r[1],
+            "detachment_points": r[2],
+            "force_dispositions": json.loads(r[3] or "[]"),
+        }
+        for r in rows
+    ]
 
-    if rows:
-        return [
-            {
-                "id": r[0],
-                "detachment": r[1],
-                "name": r[2],
-                "points": int(r[3]),
-                "description": r[4],
-            }
-            for r in rows
-        ]
 
-    try:
-        from wh40kdc import Dataset
-        ds = Dataset.embedded()
-        results = []
-        for det in getattr(ds, "detachments", []):
-            f_obj = getattr(det, "faction", None)
-            if getattr(f_obj, "id", "") != faction_id:
-                continue
-            det_name = getattr(det, "name", "")
-            for idx, enh in enumerate(getattr(det, "enhancements", [])):
-                e_name = getattr(enh, "name", "")
-                pts = int(getattr(enh, "points", getattr(enh, "cost", 0)) or 0)
-                desc = (
-                    enh.describe()
-                    if hasattr(enh, "describe")
-                    else str(getattr(enh, "description", ""))
-                )
-                if e_name and pts > 0:
-                    results.append({
-                        "id": getattr(enh, "id", f"{det_name}_{idx}"),
-                        "detachment": det_name,
-                        "name": e_name,
-                        "points": pts,
-                        "description": desc,
-                    })
-        return sorted(results, key=lambda x: x["points"])
-    except Exception:
-        return []
+def fetch_enhancements_for_faction(faction_id: str) -> list[dict]:
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            """SELECT id, detachment_id, detachment, name, points, restrictions, description
+               FROM enhancements WHERE faction_id = ? ORDER BY detachment, points""",
+            (faction_id,),
+        ).fetchall()
+    return [
+        {
+            "id": r[0],
+            "detachment_id": r[1],
+            "detachment": r[2],
+            "name": r[3],
+            "points": int(r[4] or 0),
+            "restrictions": r[5] or "",
+            "description": r[6] or "",
+        }
+        for r in rows
+    ]
+
+
+def fetch_leader_attachments() -> dict[str, list[str]]:
+    """leader unit id -> unit ids it may lead."""
+    with closing(get_connection()) as conn:
+        rows = conn.execute("SELECT leader_id, bodyguard_id FROM leader_attachments").fetchall()
+    result: dict[str, list[str]] = {}
+    for leader_id, bodyguard_id in rows:
+        result.setdefault(leader_id, []).append(bodyguard_id)
+    return result
