@@ -20,6 +20,8 @@ CREATE TABLE units (
     faction_keywords TEXT,
     points_json TEXT,
     stats_json TEXT,
+    warlord_eligible INTEGER NOT NULL DEFAULT 0,
+    supreme_commander INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (faction_id, id)
 );
 
@@ -110,6 +112,22 @@ def describe_ability(ability) -> str:
         return str(ability.raw.get("community_notes", "")) if hasattr(ability, "raw") else ""
 
 
+def warlord_flags(ds, unit) -> tuple[bool, bool]:
+    """(can be Warlord, is a Supreme Commander) from the per-model composition
+    flags, mirroring wh40kdc.data.roster_warlord. Detachments that grant a
+    Warlord are not considered here; the rules check still covers them."""
+    rows = (ds.unit_composition_of(unit.raw) or {}).get("models") or []
+    barred = bool(rows) and all(m.get("cannot_be_warlord") is True for m in rows)
+    is_character = (
+        unit.raw.get("role") in ("character", "epic-hero") or "Character" in (unit.keywords or [])
+    )
+    can_lead = is_character or any(m.get("can_be_non_character_warlord") is True for m in rows)
+    supreme = any(
+        m.get("is_supreme_commander") is True and m.get("cannot_be_warlord") is not True for m in rows
+    )
+    return can_lead and not barred, supreme and not barred
+
+
 def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
     print("Loading embedded 40kdc dataset (11th Edition)...")
     ds = Dataset.embedded()
@@ -124,8 +142,9 @@ def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
     unit_count = weapon_count = ability_count = 0
     for unit in ds.units:
         f_id = unit.faction_id
+        can_be_warlord, supreme = warlord_flags(ds, unit)
         cur.execute(
-            "INSERT INTO units VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO units VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 f_id,
                 unit.id,
@@ -134,6 +153,8 @@ def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
                 ", ".join(unit.faction_keywords or []),
                 json.dumps(unit.points or [], ensure_ascii=False),
                 json.dumps(unit.profiles or [], ensure_ascii=False),
+                int(can_be_warlord),
+                int(supreme),
             ),
         )
         unit_count += 1

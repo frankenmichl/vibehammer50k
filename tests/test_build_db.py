@@ -86,3 +86,31 @@ def test_format_stats():
     line = format_stats('[{"M": 10, "T": 5, "Sv": 3, "invuln_sv": 4, "W": 3, "Ld": 6, "OC": 2}]')
     assert line == "M10 T5 Sv3+ 4++ W3 Ld6+ OC2"
     assert format_stats("garbage") == ""
+
+
+def test_warlord_flags():
+    units = {u["unit_id"]: u for u in fetch_units_for_faction("necrons")}
+    assert units["overlord"]["warlord_eligible"] is True
+    assert units["ctan-shard-of-the-void-dragon"]["warlord_eligible"] is False
+    assert units["necron-warriors"]["warlord_eligible"] is False
+    custodes = {u["unit_id"]: u for u in fetch_units_for_faction("adeptus-custodes")}
+    assert custodes["trajann-valoris"]["supreme_commander"] is True
+
+
+def test_warlord_flags_agree_with_rules_engine(db):
+    """Our precomputed flag must match what wh40kdc says when a unit is made Warlord."""
+    from wh40kdc import Dataset
+    from wh40kdc.data.roster import validate_roster_core
+
+    ds = Dataset.embedded()
+    codes = {"cannot-be-warlord", "warlord-not-character"}
+    mismatches = []
+    for faction_id, unit_id, eligible in db.execute("SELECT faction_id, id, warlord_eligible FROM units"):
+        result = validate_roster_core({
+            "faction_id": faction_id, "battle_size": None, "detachment_ids": [],
+            "units": [{"unit_id": unit_id, "model_count": 1, "is_warlord": True, "counts": {}}],
+        }, ds)
+        rules_ok = not any(v["code"] in codes for v in result["army"])
+        if rules_ok != bool(eligible):
+            mismatches.append((faction_id, unit_id))
+    assert mismatches == []

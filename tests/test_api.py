@@ -122,3 +122,40 @@ def test_generate_streams_and_sets_think(client, fake_ollama):
     assert client.post("/api/generate", json={**GENERATE, "think": True}).json()["valid"] is True
     assert [r["stream"] for r in requests] == [True, True]
     assert [r["think"] for r in requests] == [False, True]
+
+
+def test_prompt_marks_warlord_eligibility(client, fake_ollama):
+    requests = fake_ollama([valid_necrons()])
+    client.post("/api/generate", json=GENERATE)
+    lines = requests[0]["messages"][1]["content"].splitlines()
+    overlord = next(l for l in lines if l.startswith("- ID: overlord |"))
+    ctan = next(l for l in lines if l.startswith("- ID: ctan-shard-of-the-void-dragon |"))
+    assert "| Warlord-eligible" in overlord
+    assert "Warlord-eligible" not in ctan
+
+
+def test_retry_feedback_is_concrete(client, fake_ollama):
+    bad = {"detachments": ["Awakened Dynasty"], "units": [
+        {"unit_id": "ctan-shard-of-the-void-dragon", "models": 1, "is_warlord": True},
+        {"unit_id": "overlord", "models": 1},
+        {"unit_id": "necron-warriors", "models": 10},
+    ]}
+    requests = fake_ollama([bad, valid_necrons()])
+    assert client.post("/api/generate", json=GENERATE).json()["valid"] is True
+
+    feedback = requests[1]["messages"][-1]["content"]
+    assert "[cannot-be-warlord]" in feedback
+    assert "- 1x ctan-shard-of-the-void-dragon = " in feedback and "[WARLORD]" in feedback
+    assert "POINTS: add" in feedback
+    assert "WARLORD: set is_warlord on exactly one of: overlord." in feedback
+
+
+def test_retry_feedback_explains_leader_direction(client, fake_ollama):
+    bad = valid_necrons()
+    bad["units"][5].pop("attached_to")                       # Lokhust Lord
+    bad["units"][4]["attached_to"] = "lokhust-lord"          # Destroyers "lead" the Lord
+    requests = fake_ollama([bad, valid_necrons()])
+    assert client.post("/api/generate", json=GENERATE).json()["valid"] is True
+    feedback = requests[1]["messages"][-1]["content"]
+    assert "[leader-attachment-illegal]" in feedback
+    assert "LEADERS: 'attached_to' belongs on the LEADER" in feedback

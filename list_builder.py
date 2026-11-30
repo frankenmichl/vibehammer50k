@@ -153,6 +153,7 @@ def validate_and_price_roster(
         "strategy": "",
         "total_points": 0,
         "points_limit": points_limit,
+        "target_min": None,
         "battle_size": battle_size,
         "units": [],
         "gaps": [],
@@ -377,11 +378,61 @@ def validate_and_price_roster(
             "strategy": str(roster_json.get("strategy") or ""),
             "total_points": total_points,
             "points_limit": points_limit,
+            "target_min": target_min,
             "battle_size": battle_size,
             "units": priced_units,
             "gaps": hobby_gaps,
         },
     )
+
+
+def retry_feedback(errors: list[str], result: dict, unit_lookup: dict) -> str:
+    """Tell the model what is wrong *and* where it stands, so it can fix the
+    list instead of resubmitting it (it otherwise tends to repeat itself)."""
+    lines = ["Your roster has validation issues:"]
+    lines += [f"- {e}" for e in errors]
+
+    units = result.get("units") or []
+    total, limit = result.get("total_points", 0), result.get("points_limit", 0)
+    target_min = result.get("target_min") or limit
+    if units:
+        lines.append(f"\nYour current roster as priced by the validator ({total} / {limit} pts):")
+        for u in units:
+            tags = []
+            if u["is_warlord"]:
+                tags.append("WARLORD")
+            if u.get("enhancement"):
+                tags.append(f"enhancement {u['enhancement']['name']} +{u['enhancement']['points']}")
+            if u.get("attached_to"):
+                tags.append(f"leading {u['attached_to']}")
+            tag_str = f" [{', '.join(tags)}]" if tags else ""
+            lines.append(f"- {u['models']}x {u['unit_id']} = {u['points']} pts{tag_str}")
+
+        if total < target_min:
+            lines.append(
+                f"\nPOINTS: add {target_min - total} to {limit - total} pts of units or enhancements "
+                f"(keep the units above, ADD new ones or bigger squads)."
+            )
+        elif total > limit:
+            lines.append(f"\nPOINTS: remove at least {total - limit} pts.")
+
+        in_roster = {u["unit_id"] for u in units}
+        eligible = [uid for uid in in_roster if unit_lookup.get(uid, {}).get("warlord_eligible")]
+        if any("[leader-attachment-illegal]" in e for e in errors):
+            lines.append(
+                "LEADERS: 'attached_to' belongs on the LEADER (a CHARACTER) and must name a unit from its "
+                "'Can lead' list; remove 'attached_to' from units that are being led."
+            )
+        if any("arlord" in e for e in errors):
+            if eligible:
+                lines.append(f"WARLORD: set is_warlord on exactly one of: {', '.join(sorted(eligible))}.")
+            else:
+                lines.append("WARLORD: none of your units can be Warlord; add a unit marked 'Warlord-eligible'.")
+
+    lines.append(
+        f"\nReturn the complete corrected JSON roster (between {target_min} and {limit} pts) and nothing else."
+    )
+    return "\n".join(lines)
 
 
 def _build_prompts(
@@ -427,8 +478,8 @@ STRICT RULES:
 1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts.
 2. Give every unit a weapon `loadout`. If a unit is marked `STATIC ONLY`, you MUST use one of its built weapons.
 3. Enhancements: at most {enhancement_limit(battle_size)}, only from your chosen detachments, only on non-Epic-Hero CHARACTERs, each at most once, one per CHARACTER. Use them to fill leftover points.
-4. Exactly ONE CHARACTER unit has "is_warlord": true.
-5. A Leader may join a unit it can lead: set "attached_to" to that unit's unit_id (the unit must also be in the roster).
+4. Exactly ONE unit marked "Warlord-eligible" has "is_warlord": true (a "Supreme Commander" in the list must be the Warlord).
+5. A Leader may join a unit listed in its "Can lead". Put "attached_to" on the LEADER's entry, set to the unit_id of the unit it leads (that unit must also be in the roster). Never put "attached_to" on the led unit.
 6. Output ONLY valid JSON matching this schema:
 {{
   "detachments": ["Exact Detachment Name"],
@@ -557,12 +608,18 @@ async def generate_army_list(
         leads = [names_by_id[b] + f" ({b})" for b in leader_map.get(u_id, []) if b in names_by_id]
         lead_str = f" | Can lead: {', '.join(leads)}" if leads else ""
         note_str = f" | Note: {inv_entry['notes']}" if inv_entry.get("notes") else ""
+        if u.get("supreme_commander"):
+            warlord_str = " | Warlord-eligible, Supreme Commander"
+        elif u.get("warlord_eligible"):
+            warlord_str = " | Warlord-eligible"
+        else:
+            warlord_str = ""
         stat_str = f" | {u['stats']}" if u["stats"] else ""
         w_str = f" | Weapons: {', '.join(u['weapons'][:6])}" if u["weapons"] else ""
 
         prompt_candidates.append(
             f"- ID: {u_id} | {u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
-            f"{stock_str}{gear_constraint}{stat_str}{lead_str}{note_str}{w_str}"
+            f"{stock_str}{gear_constraint}{warlord_str}{stat_str}{lead_str}{note_str}{w_str}"
         )
 
     if not prompt_candidates:
@@ -626,12 +683,7 @@ async def generate_army_list(
                 return priced_result
 
             messages.append({"role": "assistant", "content": content})
-            feedback = "Your roster has validation issues:\n- " + "\n- ".join(errors)
-            feedback += (
-                f"\nFix all issues (adjust units, model counts, loadouts, detachments or enhancements; "
-                f"stay between {int(points_limit * 0.96)} and {points_limit} pts) and return the complete corrected JSON."
-            )
-            messages.append({"role": "user", "content": feedback})
+            messages.append({"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup)})
 
     result = last_result or {
         "detachments": [],
