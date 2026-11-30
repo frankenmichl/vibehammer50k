@@ -191,8 +191,7 @@ function saveUnit(u) {
     battle_ready: u.battle_ready,
     built: u.built,
     owned: u.owned,
-    magnetized: u.magnetized,
-    built_loadouts: u.built_loadouts || [],
+    builds: u.builds || [],
     notes: u.notes
   });
   const statusEl = document.getElementById("save-status");
@@ -222,6 +221,78 @@ function saveUnit(u) {
   return saveQueue;
 }
 
+// --- Build groups: how the built models of a unit are equipped --------------
+// e.g. [{count: 1, magnetized: true, weapons: []}, {count: 2, magnetized: false, weapons: ["Gauss destructor"]}]
+
+function buildsHtml(u) {
+  const recorded = u.builds.reduce((n, g) => n + (g.count || 0), 0);
+  const builtModels = u.battle_ready + u.built;
+  const rows = u.builds.map((g, i) => {
+    const pills = g.magnetized
+      ? `<span class="mag-badge">🧲 any loadout</span>`
+      : u.weapon_names.map(w =>
+          `<span class="gear-pill ${g.weapons.includes(w) ? "selected" : ""}" data-weapon="${esc(w)}">${esc(w)}</span>`
+        ).join("");
+    return `
+      <div class="build-row" data-index="${i}">
+        <input type="number" class="build-count" min="1" value="${esc(g.count)}" title="Number of models built like this">
+        <span class="build-x">×</span>
+        <label class="mag"><input type="checkbox" class="build-mag" ${g.magnetized ? "checked" : ""}> Magnetized</label>
+        <div class="wargear-pills">${pills}</div>
+        <button class="build-del" title="Remove this build">✕</button>
+      </div>`;
+  }).join("");
+  const hint = recorded > builtModels
+    ? `<span class="build-warn">⚠ ${recorded} models in builds, but only ${builtModels} built</span>`
+    : (builtModels > recorded ? `<span class="build-hint">${builtModels - recorded} built model(s) without a recorded loadout</span>` : "");
+  return `
+    <div class="builds">
+      <div class="builds-head">
+        <span>Loadouts of built models</span>
+        <button class="build-add">+ Add build</button>
+        ${hint}
+      </div>
+      ${rows}
+    </div>`;
+}
+
+function bindBuildEditor(card, u) {
+  const changed = () => { saveUnit(u); render(); };
+  const add = card.querySelector(".build-add");
+  if (add) {
+    add.addEventListener("click", () => {
+      const recorded = u.builds.reduce((n, g) => n + g.count, 0);
+      const count = Math.max(1, u.battle_ready + u.built - recorded);
+      u.builds.push({ count, magnetized: false, weapons: [] });
+      render();  // not saved until it has weapons or is magnetized
+    });
+  }
+  card.querySelectorAll(".build-row").forEach(row => {
+    const g = u.builds[parseInt(row.dataset.index, 10)];
+    row.querySelector(".build-count").addEventListener("change", e => {
+      g.count = Math.max(1, parseInt(e.target.value, 10) || 1);
+      changed();
+    });
+    row.querySelector(".build-mag").addEventListener("change", e => {
+      g.magnetized = e.target.checked;
+      if (g.magnetized) g.weapons = [];
+      changed();
+    });
+    row.querySelector(".build-del").addEventListener("click", () => {
+      u.builds.splice(parseInt(row.dataset.index, 10), 1);
+      changed();
+    });
+    row.querySelectorAll(".gear-pill").forEach(pill => {
+      pill.addEventListener("click", () => {
+        const w = pill.dataset.weapon;
+        g.weapons = g.weapons.includes(w) ? g.weapons.filter(x => x !== w) : [...g.weapons, w];
+        saveUnit(u);
+        pill.classList.toggle("selected");
+      });
+    });
+  });
+}
+
 function render() {
   updateStats();
   const q = document.getElementById("search-input").value.toLowerCase();
@@ -235,27 +306,17 @@ function render() {
   });
 
   filtered.forEach(u => {
-    let wargearHtml = "";
-    if (u.magnetized) {
-      wargearHtml = `<div class="mag-badge">🧲 Magnetized — all loadouts unlocked</div>`;
-    } else if (u.weapon_names && u.weapon_names.length > 0) {
-      const selectedSet = new Set(u.built_loadouts || []);
-      const pills = u.weapon_names.map(w => {
-        const activeCls = selectedSet.has(w) ? "selected" : "";
-        return `<span class="gear-pill ${activeCls}" data-weapon="${esc(w)}">${esc(w)}</span>`;
-      }).join("");
-      wargearHtml = `<div class="wargear-pills" title="Click weapons glued onto static models">${pills}</div>`;
-    }
+    u.builds = u.builds || [];
+    const wargearHtml = (u.weapon_names && u.weapon_names.length > 0) ? buildsHtml(u) : "";
 
     const card = document.createElement("div");
     card.className = "unit-card";
     card.innerHTML = `
       <div class="unit-info">
-        <div class="unit-name">${esc(u.name)}</div>
+        <div class="unit-name">${esc(u.name)}${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
         <div class="unit-meta">Points: ${esc(u.points)} | ${esc(u.keywords || "No keywords")}</div>
         ${wargearHtml}
         <div class="extra">
-          <label class="mag"><input type="checkbox" ${u.magnetized ? "checked" : ""}> Magnetized</label>
           <input type="text" placeholder="Notes (e.g. paint scheme, proxy)..." value="${esc(u.notes)}">
         </div>
       </div>
@@ -297,28 +358,7 @@ function render() {
       });
     });
 
-    card.querySelectorAll(".gear-pill").forEach(pill => {
-      pill.addEventListener("click", () => {
-        const w = pill.dataset.weapon;
-        const list = new Set(u.built_loadouts || []);
-        if (list.has(w)) {
-          list.delete(w);
-          pill.classList.remove("selected");
-        } else {
-          list.add(w);
-          pill.classList.add("selected");
-        }
-        u.built_loadouts = Array.from(list);
-        saveUnit(u);
-      });
-    });
-
-    const magBox = card.querySelector("input[type='checkbox']");
-    magBox.addEventListener("change", () => {
-      u.magnetized = magBox.checked;
-      saveUnit(u);
-      render();
-    });
+    bindBuildEditor(card, u);
 
     const noteInput = card.querySelector(".extra input[type='text']");
     noteInput.addEventListener("change", () => { u.notes = noteInput.value; saveUnit(u); });

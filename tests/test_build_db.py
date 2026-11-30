@@ -114,3 +114,11 @@ def test_warlord_flags_agree_with_rules_engine(db):
         if rules_ok != bool(eligible):
             mismatches.append((faction_id, unit_id))
     assert mismatches == []
+
+
+def test_chapter_locked_units_are_flagged():
+    units = {u["unit_id"]: u for u in fetch_units_for_faction("adeptus-astartes")}
+    assert units["marneus-calgar"]["restricted_to"] == "Ultramarines"
+    assert units["deathwatch-terminator-squad"]["restricted_to"] == "Deathwatch"
+    assert units["intercessor-squad"]["restricted_to"] == ""
+    assert all(u["restricted_to"] == "" for u in fetch_units_for_faction("necrons"))

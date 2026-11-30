@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
 from database import DatabaseMissingError, fetch_all_faction_ids, fetch_units_for_faction
-from inventory import get_faction_model_counts, load_inventory, update_unit_inventory
+from inventory import get_faction_model_counts, load_inventory, unit_builds, update_unit_inventory
 from list_builder import generate_army_list
 from meta import get_faction_meta, save_faction_meta
 
@@ -21,6 +21,12 @@ async def database_missing_handler(request: Request, exc: DatabaseMissingError):
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
+class BuildGroup(BaseModel):
+    count: int = Field(ge=0)
+    magnetized: bool = False
+    weapons: list[str] = []
+
+
 class UpdateInventoryRequest(BaseModel):
     faction_id: str
     unit_id: str
@@ -28,8 +34,7 @@ class UpdateInventoryRequest(BaseModel):
     battle_ready: int = Field(ge=0)
     built: int = Field(ge=0)
     owned: int = Field(ge=0)
-    magnetized: bool = False
-    built_loadouts: list[str] = []
+    builds: list[BuildGroup] = []
     notes: str = ""
 
 
@@ -98,11 +103,11 @@ def api_units(faction_id: str):
             "keywords": u["keywords"],
             "points": pts_display,
             "weapon_names": u["weapon_names"],
+            "restricted_to": u["restricted_to"],
             "battle_ready": models.get("battle_ready", 0),
             "built": models.get("built", 0),
             "owned": models.get("owned", 0),
-            "magnetized": saved.get("magnetized", False),
-            "built_loadouts": saved.get("built_loadouts", []),
+            "builds": unit_builds(saved),
             "notes": saved.get("notes", ""),
         })
     return result
@@ -117,8 +122,7 @@ def api_update_inventory(req: UpdateInventoryRequest):
         req.battle_ready,
         req.built,
         req.owned,
-        req.magnetized,
-        req.built_loadouts,
+        [g.model_dump() for g in req.builds],
         req.notes,
     )
     return {"status": "ok", "total_models": total}

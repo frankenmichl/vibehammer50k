@@ -397,3 +397,57 @@ details.meta-drawer summary {
   font-weight: 600;
   color: var(--accent);
 }
+
+/* Build groups (loadouts of built models) */
+.builds {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.builds-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.build-add, .build-del {
+  background: transparent;
+  border: 1px solid #374151;
+  color: inherit;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.build-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.build-row .wargear-pills {
+  margin: 0;
+  flex: 1 1 200px;
+}
+.build-count {
+  width: 3.5em;
+}
+.build-x {
+  color: var(--muted);
+}
+.build-warn {
+  color: #f87171;
+}
+.build-hint {
+  font-style: italic;
+}
+.build-count {
+  background: #12141a;
+  color: inherit;
+  border: 1px solid #374151;
+  border-radius: 6px;
+  padding: 2px 4px;
+}

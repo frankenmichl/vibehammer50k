@@ -2,13 +2,21 @@
 import json
 import threading
 
-from inventory import get_faction_model_counts, load_inventory, update_unit_inventory
+from inventory import (
+    clean_builds,
+    describe_builds,
+    get_faction_model_counts,
+    load_inventory,
+    models_for_loadout,
+    unit_builds,
+    update_unit_inventory,
+)
 from meta import get_faction_meta, save_faction_meta
 
 
-def save(unit_id, ready=0, built=0, owned=0, magnetized=False, loadouts=(), notes=""):
+def save(unit_id, ready=0, built=0, owned=0, builds=(), notes=""):
     return update_unit_inventory("necrons", unit_id, unit_id.title(), ready, built, owned,
-                                 magnetized, list(loadouts), notes)
+                                 list(builds), notes)
 
 
 def units(data_files):
@@ -37,11 +45,46 @@ def test_empty_entries_are_removed(data_files):
     assert units(data_files) == []
 
 
-def test_loadouts_are_cleaned_and_dropped_when_magnetized(data_files):
-    save("necron-warriors", ready=10, loadouts=[" Gauss reaper ", "Gauss reaper", ""])
-    assert units(data_files)[0]["built_loadouts"] == ["Gauss reaper"]
-    save("necron-warriors", ready=10, magnetized=True, loadouts=["Gauss reaper"])
-    assert units(data_files)[0]["built_loadouts"] == []
+HEAVY_DESTROYERS = [
+    {"count": 1, "magnetized": True, "weapons": []},
+    {"count": 2, "magnetized": False, "weapons": ["Gauss destructor"]},
+]
+
+
+def test_builds_are_stored(data_files):
+    save("lokhust-heavy-destroyers", built=3, builds=HEAVY_DESTROYERS)
+    assert units(data_files)[0]["builds"] == HEAVY_DESTROYERS
+    assert "magnetized" not in units(data_files)[0]
+
+
+def test_clean_builds():
+    assert clean_builds([
+        {"count": 2, "weapons": [" Gauss reaper ", "Gauss reaper", ""]},
+        {"count": 3, "weapons": ["Gauss reaper"]},           # merged with the first
+        {"count": 1, "magnetized": True, "weapons": ["x"]},  # magnetized drops weapons
+        {"count": 0, "magnetized": True},                    # empty group
+        {"count": 4, "weapons": []},                         # nothing glued: not a build
+    ]) == [
+        {"count": 1, "magnetized": True, "weapons": []},
+        {"count": 5, "magnetized": False, "weapons": ["Gauss reaper"]},
+    ]
+
+
+def test_old_whole_unit_fields_are_converted():
+    models = {"battle_ready": 2, "built": 1, "owned": 4}
+    assert unit_builds({"models": models, "magnetized": True}) == [
+        {"count": 3, "magnetized": True, "weapons": []}]
+    assert unit_builds({"models": models, "built_loadouts": ["Gauss reaper"]}) == [
+        {"count": 3, "magnetized": False, "weapons": ["Gauss reaper"]}]
+    assert unit_builds({"models": models}) == []
+
+
+def test_models_for_loadout():
+    builds = clean_builds(HEAVY_DESTROYERS)
+    assert describe_builds(builds) == "1x magnetized, 2x [Gauss destructor]"
+    assert models_for_loadout(builds, 3, "Gauss destructor") == 3
+    assert models_for_loadout(builds, 3, "Enmitic exterminator") == 1
+    assert models_for_loadout(builds, 5, "Enmitic exterminator") == 3  # 2 built, loadout unrecorded
 
 
 def test_concurrent_saves_do_not_lose_updates(data_files):

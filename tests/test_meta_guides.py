@@ -41,3 +41,13 @@ def test_staple_units_exist(faction):
     for line in staples:
         for unit in line[len(STAPLES_PREFIX):].split(", "):
             assert unit in names, f"{faction}: unknown unit {unit!r}"
+
+
+@pytest.mark.parametrize("faction", FACTIONS)
+def test_staple_units_are_legal_for_the_faction(faction):
+    units = fetch_units_for_faction(faction)
+    generic = {u["name"] for u in units if not u["restricted_to"]}
+    # e.g. "Impulsor" exists both generic and Black Templars-only; only flag chapter-only names
+    restricted = {u["name"] for u in units if u["restricted_to"]} - generic
+    text = " ".join(GUIDES[faction]["core_combos"])
+    assert not [n for n in restricted if n in text]

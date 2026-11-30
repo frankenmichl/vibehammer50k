@@ -206,13 +206,85 @@ def test_hobby_gaps(check):
                    "to_paint": 20, "to_build": 10, "to_buy": 10}
 
 
-def test_static_loadout_is_enforced(check):
+def with_heavy_destroyers(loadout):
+    roster = valid_necrons()
+    roster["units"][-1] = {"unit_id": "lokhust-heavy-destroyers", "models": 3, "loadout": loadout}
+    inv = stock(roster, "built")
+    inv["lokhust-heavy-destroyers"]["builds"] = [
+        {"count": 1, "magnetized": True, "weapons": []},
+        {"count": 2, "magnetized": False, "weapons": ["Gauss destructor"]},
+    ]
+    return roster, inv
+
+
+def test_builds_allow_matching_loadout(check):
+    roster, inv = with_heavy_destroyers("Gauss destructor")
+    ok, errors, _, _ = check(roster, mode="built", inventory=inv, limit=3000)
+    assert not has_error(errors, "built model(s) can carry"), errors
+
+
+def test_builds_reject_loadout_only_the_magnetized_model_has(check):
+    roster, inv = with_heavy_destroyers("Enmitic exterminator")
+    _, errors, _, _ = check(roster, mode="built", inventory=inv, limit=3000)
+    assert has_error(errors, "only 1 built model(s) can carry it (builds: 1x magnetized, 2x [Gauss destructor])")
+
+
+def test_builds_do_not_restrict_unbuilt_models_in_owned_mode(check):
+    roster, inv = with_heavy_destroyers("Enmitic exterminator")
+    _, errors, _, _ = check(roster, mode="owned", inventory=inv, limit=3000)
+    assert not has_error(errors, "built model(s) can carry"), errors
+
+
+def test_old_inventory_format_still_enforced(check):
     roster = valid_necrons()
     inv = stock(roster, "built")
     inv["necron-warriors"]["built_loadouts"] = ["Gauss reaper"]
     ok, errors, _, _ = check(roster, mode="built", inventory=inv)
-    assert not ok and has_error(errors, "statically built with [Gauss reaper]")
+    assert not ok and has_error(errors, "'Necron Warriors' loadout 'Gauss flayer'")
 
     inv["necron-warriors"]["magnetized"] = True
+    del inv["necron-warriors"]["built_loadouts"]
     ok, errors, _, _ = check(roster, mode="built", inventory=inv)
     assert ok, errors
+
+
+@pytest.fixture
+def check_with_leaders(necrons):
+    from database import fetch_leader_attachments
+    leader_map = fetch_leader_attachments()
+
+    def _check(roster):
+        return validate_and_price_roster(
+            roster, "necrons", necrons["units"], necrons["detachments"], necrons["enhancements"],
+            {}, 2000, "shopping", 99999, leader_map,
+        )
+    return _check
+
+
+def test_reversed_attachment_is_turned_around(check_with_leaders):
+    roster = valid_necrons()
+    roster["units"][5].pop("attached_to")                    # Lokhust Lord
+    roster["units"][4]["attached_to"] = "lokhust-lord"       # Destroyers point at their leader
+    ok, errors, warnings, result = check_with_leaders(roster)
+    assert ok, errors
+    assert result["units"][5]["attached_to_name"] == "Lokhust Destroyers"
+    assert any("Turned around a reversed attachment" in w for w in warnings)
+
+
+def test_second_unit_pointing_at_a_busy_leader_stays_unled(check_with_leaders):
+    roster = valid_necrons()
+    roster["units"][5].pop("attached_to")
+    roster["units"][4]["attached_to"] = "lokhust-lord"
+    roster["units"].append({"unit_id": "lokhust-heavy-destroyers", "models": 1, "attached_to": "lokhust-lord"})
+    roster["units"][9]["models"] = 1  # keep points in range: shrink nothing important
+    _, errors, warnings, result = check_with_leaders(roster)
+    assert not any("attached" in e for e in errors), errors
+    assert any("already leads another unit" in w for w in warnings)
+
+
+def test_without_leader_map_reversed_attachment_is_an_error(check):
+    roster = valid_necrons()
+    roster["units"][5].pop("attached_to")
+    roster["units"][4]["attached_to"] = "lokhust-lord"
+    ok, errors, _, _ = check(roster)
+    assert not ok

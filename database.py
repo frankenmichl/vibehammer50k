@@ -75,7 +75,8 @@ def fetch_all_faction_ids() -> list[str]:
 def fetch_units_for_faction(faction_id: str) -> list[dict]:
     with closing(get_connection()) as conn:
         rows = conn.execute(
-            """SELECT id, name, keywords, points_json, stats_json, warlord_eligible, supreme_commander
+            """SELECT id, name, keywords, points_json, stats_json, warlord_eligible, supreme_commander,
+                      restricted_to
                FROM units WHERE faction_id = ? ORDER BY name""",
             (faction_id,),
         ).fetchall()
@@ -98,7 +99,7 @@ def fetch_units_for_faction(faction_id: str) -> list[dict]:
             names.append(w_name)
 
     units = []
-    for u_id, name, keywords, points_json, stats_json, warlord_eligible, supreme in rows:
+    for u_id, name, keywords, points_json, stats_json, warlord_eligible, supreme, restricted_to in rows:
         units.append({
             "unit_id": u_id,
             "name": name,
@@ -110,6 +111,7 @@ def fetch_units_for_faction(faction_id: str) -> list[dict]:
             "weapon_names": weapon_names_by_unit.get(u_id, []),
             "warlord_eligible": bool(warlord_eligible),
             "supreme_commander": bool(supreme),
+            "restricted_to": restricted_to or "",
         })
     return units
 

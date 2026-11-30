@@ -22,6 +22,7 @@ CREATE TABLE units (
     stats_json TEXT,
     warlord_eligible INTEGER NOT NULL DEFAULT 0,
     supreme_commander INTEGER NOT NULL DEFAULT 0,
+    restricted_to TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (faction_id, id)
 );
 
@@ -128,6 +129,25 @@ def warlord_flags(ds, unit) -> tuple[bool, bool]:
     return can_lead and not barred, supreme and not barred
 
 
+FACTION_RESTRICTION_CODES = {"unit-chapter-mismatch", "unit-excluded-from-faction"}
+
+
+def faction_restriction(ds, unit) -> str:
+    """Why the unit's own faction cannot field it, e.g. 'Ultramarines' for
+    Marneus Calgar in the shared Space Marine pool; '' if it can."""
+    from wh40kdc.data.roster import validate_roster_core
+
+    result = validate_roster_core({
+        "faction_id": unit.faction_id, "battle_size": None, "detachment_ids": [],
+        "units": [{"unit_id": unit.id, "model_count": 1, "is_warlord": False, "counts": {}}],
+    }, ds)
+    if not any(v["code"] in FACTION_RESTRICTION_CODES for v in result["army"]):
+        return ""
+    faction = ds.factions.get(unit.faction_id)
+    own = set((faction.raw.get("keywords") if faction else None) or [])
+    return ", ".join(k for k in (unit.faction_keywords or []) if k not in own) or "another faction"
+
+
 def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
     print("Loading embedded 40kdc dataset (11th Edition)...")
     ds = Dataset.embedded()
@@ -144,7 +164,7 @@ def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
         f_id = unit.faction_id
         can_be_warlord, supreme = warlord_flags(ds, unit)
         cur.execute(
-            "INSERT INTO units VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO units VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 f_id,
                 unit.id,
@@ -155,6 +175,7 @@ def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
                 json.dumps(unit.profiles or [], ensure_ascii=False),
                 int(can_be_warlord),
                 int(supreme),
+                faction_restriction(ds, unit),
             ),
         )
         unit_count += 1

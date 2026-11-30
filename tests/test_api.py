@@ -154,10 +154,38 @@ def test_retry_feedback_is_concrete(client, fake_ollama):
 
 def test_retry_feedback_explains_leader_direction(client, fake_ollama):
     bad = valid_necrons()
-    bad["units"][5].pop("attached_to")                       # Lokhust Lord
-    bad["units"][4]["attached_to"] = "lokhust-lord"          # Destroyers "lead" the Lord
+    bad["units"][5]["attached_to"] = "necron-warriors"       # Lokhust Lord cannot lead Warriors
     requests = fake_ollama([bad, valid_necrons()])
     assert client.post("/api/generate", json=GENERATE).json()["valid"] is True
     feedback = requests[1]["messages"][-1]["content"]
     assert "[leader-attachment-illegal]" in feedback
     assert "LEADERS: 'attached_to' belongs on the LEADER" in feedback
+
+
+def test_inventory_builds_round_trip(client, fake_ollama):
+    builds = [{"count": 1, "magnetized": True, "weapons": []},
+              {"count": 2, "magnetized": False, "weapons": ["Gauss destructor"]}]
+    r = client.post("/api/inventory/update", json={
+        "faction_id": "necrons", "unit_id": "lokhust-heavy-destroyers", "unit_name": "Lokhust Heavy Destroyers",
+        "battle_ready": 0, "built": 3, "owned": 0, "builds": builds})
+    assert r.status_code == 200
+    unit = next(u for u in client.get("/api/units/necrons").json() if u["unit_id"] == "lokhust-heavy-destroyers")
+    assert unit["builds"] == builds
+
+    requests = fake_ollama([valid_necrons()])
+    client.post("/api/generate", json={**GENERATE, "inventory_mode": "built"})
+    line = next(l for l in requests[0]["messages"][1]["content"].splitlines()
+                if l.startswith("- ID: lokhust-heavy-destroyers |"))
+    assert "Builds (models are glued, loadout must match): 1x magnetized, 2x [Gauss destructor]" in line
+
+
+def test_chapter_locked_units_are_not_offered(client, fake_ollama):
+    requests = fake_ollama(["{}"] * 4)
+    client.post("/api/generate", json={**GENERATE, "faction_id": "adeptus-astartes"})
+    user = requests[0]["messages"][1]["content"]
+    assert "- ID: intercessor-squad |" in user
+    assert "- ID: marneus-calgar |" not in user
+    assert "- ID: deathwatch-terminator-squad |" not in user
+
+    calgar = next(u for u in client.get("/api/units/adeptus-astartes").json() if u["unit_id"] == "marneus-calgar")
+    assert calgar["restricted_to"] == "Ultramarines"

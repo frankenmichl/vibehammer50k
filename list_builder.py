@@ -11,7 +11,7 @@ from database import (
     fetch_leader_attachments,
     fetch_units_for_faction,
 )
-from inventory import load_inventory
+from inventory import describe_builds, load_inventory, models_for_loadout, unit_builds
 from meta import get_faction_meta
 
 MAX_ATTEMPTS = 4
@@ -145,6 +145,7 @@ def validate_and_price_roster(
     points_limit: int,
     inventory_mode: str,
     total_available_pool_points: int,
+    leader_map: dict[str, list[str]] | None = None,
 ) -> tuple[bool, list[str], list[str], dict]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -268,13 +269,16 @@ def validate_and_price_roster(
             else:
                 errors.append(f"Unknown enhancement '{enh_name}'. Choose only from the listed enhancements.")
 
-        # Statically built models can only use the glued-on weapons
+        # Built models can only use what is glued on (magnetized ones anything).
         inv_entry = inv_full_lookup.get(u_id, {})
-        if inventory_mode in ("battle_ready", "built") and not inv_entry.get("magnetized", False):
-            static_weapons = inv_entry.get("built_loadouts", [])
-            if static_weapons and loadout and not any(sw.lower() in loadout.lower() for sw in static_weapons):
+        builds = unit_builds(inv_entry)
+        if inventory_mode in ("battle_ready", "built") and builds and loadout:
+            built_models = available_models(inv_entry.get("models", {}), inventory_mode)
+            fitting = models_for_loadout(builds, built_models, loadout)
+            if requested_models > fitting:
                 errors.append(
-                    f"'{name}' is statically built with [{', '.join(static_weapons)}], cannot equip '{loadout}'."
+                    f"'{name}' loadout '{loadout}': only {fitting} built model(s) can carry it "
+                    f"(builds: {describe_builds(builds)}), but {requested_models} requested."
                 )
 
         total_points += pts
@@ -300,6 +304,34 @@ def validate_and_price_roster(
             "attached_to_name": None,
             "auto": entry.get("_auto"),  # set by autofill: added / upsized / enhancement
         })
+
+    # Models often put "attached_to" on the led unit, pointing at its leader.
+    # When the leader can lead that unit, turn it around instead of failing; a
+    # second unit pointing at an already-attached leader just stays unled.
+    if leader_map:
+        fixed = []
+        leading = {i for i, _ in pending_attachments}
+        for idx, target_id in pending_attachments:
+            uid = priced_units[idx]["unit_id"]
+            reversed_ = target_id not in leader_map.get(uid, []) and uid in leader_map.get(target_id, [])
+            if not reversed_:
+                fixed.append((idx, target_id))
+                continue
+            leader_idx = next((i for i, u in enumerate(priced_units)
+                               if u["unit_id"] == target_id and i not in leading), None)
+            if leader_idx is None:
+                warnings.append(
+                    f"Ignored 'attached_to' on '{priced_units[idx]['name']}': it pointed at its leader "
+                    f"'{target_id}', which already leads another unit."
+                )
+                continue
+            leading.add(leader_idx)
+            fixed.append((leader_idx, uid))
+            warnings.append(
+                f"Turned around a reversed attachment: {priced_units[leader_idx]['name']} now leads "
+                f"{priced_units[idx]['name']}."
+            )
+        pending_attachments = fixed
 
     # Leader attachments refer to unit ids; each bodyguard unit takes one leader here.
     taken = set()
@@ -480,7 +512,7 @@ DETACHMENTS (pick one or more whose Detachment Points total at most {detachment_
 
 STRICT RULES:
 1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts.
-2. Give every unit a weapon `loadout`. If a unit is marked `STATIC ONLY`, you MUST use one of its built weapons.
+2. Give every unit a weapon `loadout`. If a unit lists "Builds", only that many models can carry each glued loadout (magnetized models can carry anything).
 3. Enhancements: at most {enhancement_limit(battle_size)}, only from your chosen detachments, only on non-Epic-Hero CHARACTERs, each at most once, one per CHARACTER. Use them to fill leftover points.
 4. Exactly ONE unit marked "Warlord-eligible" has "is_warlord": true (a "Supreme Commander" in the list must be the Warlord).
 5. A Leader may join a unit listed in its "Can lead". Put "attached_to" on the LEADER's entry, set to the unit_id of the unit it leads (that unit must also be in the roster). Never put "attached_to" on the led unit.
@@ -575,7 +607,7 @@ async def generate_army_list(
 
     for u in units:
         opts = u["point_options"]
-        if not opts:
+        if not opts or u["restricted_to"]:  # e.g. Ultramarines-only units in the Space Marine pool
             continue
         u_id = u["unit_id"]
         inv_entry = inv_full_lookup.get(u_id, {})
@@ -602,10 +634,11 @@ async def generate_army_list(
         owned_total = sum(models.get(k, 0) for k in ("battle_ready", "built", "owned"))
         stock_str = f"Available: {avail}" if inventory_mode != "shopping" else f"Owned: {owned_total}"
 
-        if inv_entry.get("magnetized"):
-            gear_constraint = " | Build: Magnetized (all weapons available)"
-        elif inv_entry.get("built_loadouts") and inventory_mode in ("battle_ready", "built"):
-            gear_constraint = f" | Build: STATIC ONLY [{', '.join(inv_entry['built_loadouts'])}]"
+        builds = unit_builds(inv_entry)
+        if builds and inventory_mode in ("battle_ready", "built"):
+            unrecorded = max(0, avail - sum(g["count"] for g in builds))
+            extra = f", {unrecorded}x any loadout" if unrecorded else ""
+            gear_constraint = f" | Builds (models are glued, loadout must match): {describe_builds(builds)}{extra}"
         else:
             gear_constraint = ""
 
@@ -644,7 +677,7 @@ async def generate_army_list(
     def validate(roster):
         return validate_and_price_roster(
             roster, faction_id, unit_lookup, detachments, enhancements, inv_full_lookup,
-            points_limit, inventory_mode, total_available_pool_points,
+            points_limit, inventory_mode, total_available_pool_points, leader_map,
         )
 
     staples = meta_staples(meta, unit_lookup)
