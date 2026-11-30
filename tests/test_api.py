@@ -102,6 +102,23 @@ def test_generate_keeps_best_attempt_when_never_valid(client, fake_ollama):
 
 
 def test_generate_when_ollama_errors(client, fake_ollama):
-    fake_ollama(["{}"], status_code=500)
+    fake_ollama(['model "fake:1b" not found'], status_code=404)
     r = client.post("/api/generate", json=GENERATE)
-    assert r.status_code == 502 and "Ollama request" in r.json()["detail"]
+    assert r.status_code == 502
+    assert 'HTTP 404: model "fake:1b" not found' in r.json()["detail"]
+
+
+def test_generate_timeout_has_readable_error(client, fake_ollama):
+    import httpx
+    fake_ollama([httpx.ReadTimeout("")])
+    r = client.post("/api/generate", json=GENERATE)
+    assert r.status_code == 502
+    assert "no response for 300s (ReadTimeout)" in r.json()["detail"]
+
+
+def test_generate_streams_and_sets_think(client, fake_ollama):
+    requests = fake_ollama([valid_necrons(), valid_necrons()])
+    assert client.post("/api/generate", json=GENERATE).json()["valid"] is True
+    assert client.post("/api/generate", json={**GENERATE, "think": True}).json()["valid"] is True
+    assert [r["stream"] for r in requests] == [True, True]
+    assert [r["think"] for r in requests] == [False, True]

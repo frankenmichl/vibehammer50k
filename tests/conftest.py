@@ -53,7 +53,8 @@ def fake_ollama(monkeypatch):
     """Replace Ollama with a queue of canned chat replies.
 
     Usage: requests = fake_ollama(["reply 1", {"json": "reply 2"}, ...]).
-    Dicts are sent as JSON strings; once the queue is empty, "{}" is returned.
+    Dicts are sent as JSON strings, exceptions are raised as transport errors;
+    once the queue is empty, "{}" is returned. Replies are streamed as NDJSON.
     The returned list collects every request body sent to /api/chat.
     """
     real_client = httpx.AsyncClient
@@ -67,9 +68,21 @@ def fake_ollama(monkeypatch):
                 return httpx.Response(200, json={"models": [{"name": "fake:1b"}]})
             requests.append(json.loads(request.content))
             reply = queue.pop(0) if queue else "{}"
+            if isinstance(reply, Exception):
+                raise reply
             if not isinstance(reply, str):
                 reply = json.dumps(reply)
-            return httpx.Response(status_code, json={"message": {"content": reply}})
+            if status_code >= 400:
+                return httpx.Response(status_code, json={"error": reply})
+            # Ollama streams NDJSON: a thinking chunk, the answer in two pieces, then done.
+            half = len(reply) // 2
+            chunks = [
+                {"message": {"role": "assistant", "content": "", "thinking": "hmm"}},
+                {"message": {"role": "assistant", "content": reply[:half]}},
+                {"message": {"role": "assistant", "content": reply[half:]}},
+                {"message": {"role": "assistant", "content": ""}, "done": True},
+            ]
+            return httpx.Response(status_code, content="\n".join(json.dumps(c) for c in chunks))
 
         def factory(*args, **kwargs):
             return real_client(*args, transport=httpx.MockTransport(handler), **kwargs)

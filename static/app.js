@@ -32,7 +32,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
 // --- Remembered settings (per browser) ---------------------------------------
 // Form fields whose last value is restored on the next visit.
 const REMEMBERED_FIELDS = [
-  "faction-select", "ollama-url", "ollama-model", "builder-faction",
+  "faction-select", "ollama-url", "ollama-model", "ollama-think", "builder-faction",
   "inventory-mode", "opponent-faction", "opponent-notes", "points-limit"
 ];
 const SETTINGS_KEY = "vibehammer.settings";
@@ -47,7 +47,8 @@ function loadSettings() {
 
 function rememberField(id) {
   const settings = loadSettings();
-  settings[id] = document.getElementById(id).value;
+  const el = document.getElementById(id);
+  settings[id] = el.type === "checkbox" ? el.checked : el.value;
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
@@ -60,6 +61,10 @@ function restoreField(id) {
   const value = loadSettings()[id];
   const el = document.getElementById(id);
   if (value === undefined || value === null) return false;
+  if (el.type === "checkbox") {
+    el.checked = Boolean(value);
+    return true;
+  }
   if (el.tagName === "SELECT" && ![...el.options].some(o => o.value === value)) return false;
   el.value = value;
   return true;
@@ -142,7 +147,7 @@ async function populateFactionDropdowns(keepSelection = false) {
 }
 
 async function init() {
-  ["ollama-url", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
+  ["ollama-url", "ollama-think", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
   await populateFactionDropdowns(false);
   ["faction-select", "builder-faction", "opponent-faction"].forEach(restoreField);
   const sel = document.getElementById("faction-select");
@@ -377,6 +382,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ollama_url: document.getElementById("ollama-url").value,
+        think: document.getElementById("ollama-think").checked,
         model: document.getElementById("ollama-model").value,
         faction_id: document.getElementById("builder-faction").value,
         opponent_faction: document.getElementById("opponent-faction").value,

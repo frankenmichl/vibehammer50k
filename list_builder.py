@@ -14,6 +14,9 @@ from inventory import load_inventory
 from meta import get_faction_meta
 
 MAX_ATTEMPTS = 4
+# Streaming keeps tokens flowing, so this only trips if Ollama goes silent
+# (e.g. while loading a large model into memory).
+OLLAMA_TIMEOUT = httpx.Timeout(10.0, read=300.0)
 INVENTORY_MODES = ("battle_ready", "built", "owned", "shopping")
 
 # wh40kdc rule codes that duplicate checks we already do ourselves (against the
@@ -452,6 +455,37 @@ STRICT RULES:
     return system_prompt, user_prompt
 
 
+class OllamaError(RuntimeError):
+    pass
+
+
+async def _ollama_chat(client: httpx.AsyncClient, url: str, payload: dict) -> str:
+    """Stream a chat completion and return the answer text (thinking is dropped)."""
+    parts: list[str] = []
+    async with client.stream("POST", url, json={**payload, "stream": True}) as res:
+        if res.status_code >= 400:
+            body = (await res.aread()).decode(errors="replace")
+            try:
+                body = json.loads(body).get("error", body)
+            except (ValueError, AttributeError):
+                pass
+            raise OllamaError(f"HTTP {res.status_code}: {body}".strip())
+        async for line in res.aiter_lines():
+            if not line.strip():
+                continue
+            chunk = json.loads(line)
+            if chunk.get("error"):
+                raise OllamaError(chunk["error"])
+            parts.append((chunk.get("message") or {}).get("content") or "")
+    return "".join(parts)
+
+
+def _describe_error(exc: Exception) -> str:
+    if isinstance(exc, httpx.TimeoutException):
+        return f"no response for {OLLAMA_TIMEOUT.read:.0f}s ({type(exc).__name__})"
+    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+
+
 async def generate_army_list(
     ollama_url: str,
     model: str,
@@ -460,6 +494,7 @@ async def generate_army_list(
     opponent_notes: str,
     points_limit: int,
     inventory_mode: str,
+    think: bool = False,
 ) -> dict:
     if inventory_mode not in INVENTORY_MODES:
         raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
@@ -550,23 +585,19 @@ async def generate_army_list(
     last_warnings: list[str] = []
     last_result: dict = {}
 
-    async with httpx.AsyncClient(timeout=300.0) as client:
+    async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            payload = {
+                "model": model,
+                "messages": messages,
+                "format": "json",
+                "think": think,
+                "options": {"temperature": 0.3, "num_ctx": 24576},
+            }
             try:
-                res = await client.post(
-                    url,
-                    json={
-                        "model": model,
-                        "messages": messages,
-                        "format": "json",
-                        "stream": False,
-                        "options": {"temperature": 0.3, "num_ctx": 24576},
-                    },
-                )
-                res.raise_for_status()
-                content = res.json().get("message", {}).get("content", "")
-            except Exception as e:
-                raise HTTPException(status_code=502, detail=f"Ollama request to {url} failed: {e}")
+                content = await _ollama_chat(client, url, payload)
+            except (httpx.HTTPError, OllamaError, ValueError) as e:
+                raise HTTPException(status_code=502, detail=f"Ollama request to {url} failed: {_describe_error(e)}")
 
             try:
                 parsed = json.loads(content)

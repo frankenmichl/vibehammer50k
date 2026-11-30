@@ -47,6 +47,7 @@ class GenerateRequest(BaseModel):
     opponent_notes: str = ""
     points_limit: int = Field(default=2000, ge=250, le=5000)
     inventory_mode: Literal["battle_ready", "built", "owned", "shopping"] = "built"
+    think: bool = False
 
 
 @app.get("/")
@@ -156,6 +157,7 @@ async def api_generate(req: GenerateRequest):
         opponent_notes=req.opponent_notes,
         points_limit=req.points_limit,
         inventory_mode=req.inventory_mode,
+        think=req.think,
     )
 
 
