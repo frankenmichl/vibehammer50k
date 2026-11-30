@@ -1,33 +1,349 @@
 {
+  "_about": {
+    "source": "https://whatshot40k.com faction pages (Listhammer data: 2000 pts singles, 5+ rounds, 16+ players)",
+    "window": "four weeks to 22 Nov 2026",
+    "note": "Detachments/units outside the faction's own lists (chapter detachments, allies) are omitted because the list builder cannot use them."
+  },
+  "adepta-sororitas": {
+    "preferred_detachments": [
+      "Bringers of Flame + Chorus of Condemnation (3 DP)",
+      "Hallowed Martyrs (3 DP)",
+      "Bringers of Flame + Sanctified Orators (3 DP)"
+    ],
+    "core_combos": [
+      "Morvenn Vahl can lead Paragon Warsuits (both meta staples)",
+      "Hospitaller can lead Celestian Insidiants (both meta staples)",
+      "Hospitaller can lead Dominion Squad (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Immolator, Dominion Squad, Paragon Warsuits, Intranzia Fraye, Morvenn Vahl, Castigator, Repentia Squad, Hospitaller, Mortifiers, Celestian Insidiants",
+      "Faction standing: Elite #4 of 28, 52.6% win rate over 435 games"
+    ],
+    "avoid_units": []
+  },
+  "adeptus-astartes": {
+    "preferred_detachments": [
+      "Assault Brethren + Deathwatch Support + Terminator Storm Force (3 DP)"
+    ],
+    "core_combos": [
+      "Librarian in Phobos Armour can lead Incursor Squad (both meta staples)",
+      "Librarian in Phobos Armour can lead Scout Squad (both meta staples)",
+      "Marneus Calgar can lead Bladeguard Veteran Squad (both meta staples)",
+      "Marneus Calgar can lead Eradicator Squad with melta rifles (both meta staples)",
+      "Marneus Calgar can lead Terminator Assault Squad (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Impulsor, Eradicator Squad with melta rifles, Scout Squad, Incursor Squad, Librarian in Phobos Armour, Storm Speeder Thunderstrike, Deathwatch Terminator Squad, Terminator Assault Squad, Bladeguard Veteran Squad, Marneus Calgar",
+      "Faction standing: Elite #3 of 28, 53.7% win rate over 1818 games"
+    ],
+    "avoid_units": []
+  },
+  "adeptus-custodes": {
+    "preferred_detachments": [
+      "Emperor’s Chosen + Lions of the Emperor + Might of the Moritoi (3 DP)",
+      "Lions of the Emperor + Might of the Moritoi + Solar Watch (3 DP)",
+      "Dread Host + Lions of the Emperor + Might of the Moritoi (3 DP)"
+    ],
+    "core_combos": [
+      "Trajann Valoris can lead Allarus Custodians (both meta staples)",
+      "Trajann Valoris can lead Aquilon Terminators with Solarite Power Gauntlets (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Trajann Valoris, Prosecutor Squad, Witchseeker Squad, Telemon Heavy Dreadnought, Contemptor-Galatus Dreadnought, Allarus Custodians, Caladius Annihilator Grav‑Tank, Aquilon Terminators with Solarite Power Gauntlets, Venatari with Verutum Lances, Vertus Praetors",
+      "Faction standing: Elite #2 of 28, 54.8% win rate over 1588 games"
+    ],
+    "avoid_units": []
+  },
+  "adeptus-mechanicus": {
+    "preferred_detachments": [
+      "Cohort Cybernetica + Eradication Cohort (3 DP)",
+      "Cohort Cybernetica + Lords of the Forge (3 DP)",
+      "Haloscreed Battle Clade (3 DP)"
+    ],
+    "core_combos": [
+      "Cybernetica Datasmith can lead Kastelan Robots (both meta staples)",
+      "Tech-Priest Enginseer can lead Skitarii Rangers (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Skitarii Rangers, Skorpius Disintegrator, Cybernetica Datasmith, Kastelan Robots, Tech-Priest Enginseer, Thulia Ghuld, Onager Dunecrawler, Ironstrider Ballistarii, Belisarius Cawl, Pteraxii Skystalkers",
+      "Faction standing: Elite #5 of 28, 52.4% win rate over 454 games"
+    ],
+    "avoid_units": []
+  },
+  "aeldari": {
+    "preferred_detachments": [
+      "Aspect Host (3 DP)",
+      "Armoured Warhost + Spirit Conclave (3 DP)",
+      "Armoured Warhost + Seer Council (3 DP)"
+    ],
+    "core_combos": [
+      "Jain Zar can lead Howling Banshees (both meta staples)",
+      "Fuegan can lead Fire Dragons (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Avatar of Khaine, Eldrad Ulthran, Howling Banshees, Jain Zar, Fire Dragons, Farseer Skyrunner, Rangers, War Walkers, Fuegan, Warlock Conclave",
+      "Faction standing: Contested #14 of 28, 48.8% win rate over 455 games"
+    ],
+    "avoid_units": []
+  },
+  "agents-of-the-imperium": {
+    "preferred_detachments": [
+      "Imperialis Fleet + Veiled Blade Elimination Force (3 DP)",
+      "Ordo Hereticus, Purgation Force + Veiled Blade Elimination Force (3 DP)"
+    ],
+    "core_combos": [
+      "Inquisitor Draxus can lead Imperial Navy Breachers (both meta staples)",
+      "Inquisitor Draxus can lead Inquisitorial Agents (both meta staples)",
+      "Inquisitor Draxus can lead Subductor Squad (both meta staples)",
+      "Navigator can lead Imperial Navy Breachers (both meta staples)",
+      "Inquisitor can lead Imperial Navy Breachers (both meta staples)",
+      "Inquisitor can lead Inquisitorial Agents (both meta staples)",
+      "Inquisitor can lead Sanctifiers (both meta staples)",
+      "Inquisitor can lead Sisters of Battle Squad (both meta staples)",
+      "Inquisitor can lead Subductor Squad (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Subductor Squad, Imperial Navy Breachers, Inquisitor Draxus, Navigator, Inquisitorial Agents, Inquisitor Kroyle, Inquisitor, Sanctifiers, Sisters of Battle Immolator, Sisters of Battle Squad",
+      "Faction standing: Grim #23 of 28, 46.4% win rate over 39 games"
+    ],
+    "avoid_units": []
+  },
+  "astra-militarum": {
+    "preferred_detachments": [
+      "Grizzled Company (3 DP)",
+      "Bridgehead Strike + Combined Arms (3 DP)",
+      "Designation Force + Steel Hammer (3 DP)"
+    ],
+    "core_combos": [
+      "Tech-Priest Enginseer can lead Cadian Shock Troops (both meta staples)",
+      "Tech-Priest Enginseer can lead Krieg Combat Engineers (both meta staples)",
+      "Cadian Command Squad can lead Cadian Shock Troops (both meta staples)",
+      "Lord Solar Leontus can lead Cadian Shock Troops (both meta staples)",
+      "Lord Solar Leontus can lead Krieg Combat Engineers (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Tech-Priest Enginseer, Cadian Shock Troops, Gaunt’s Ghosts, Scout Sentinels, Cadian Command Squad, Lord Solar Leontus, Hellhound, Krieg Combat Engineers, Rogal Dorn Battle Tank, Tempestus Aquilons",
+      "Faction standing: Grim #25 of 28, 45.8% win rate over 398 games"
+    ],
+    "avoid_units": []
+  },
+  "chaos-daemons": {
+    "preferred_detachments": [
+      "Plague Legion + Warptide (3 DP)",
+      "Daemonic Incursion (3 DP)",
+      "Blood Legion + Warptide (3 DP)"
+    ],
+    "core_combos": [
+      "Sloppity Bilepiper can lead Plaguebearers (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Great Unclean One, Plaguebearers, Be’lakor, Rotigus, Skarbrand, Nurglings, Flesh Hounds, Sloppity Bilepiper, Skull Cannon, Beasts of Nurgle",
+      "Faction standing: Grim #26 of 28, 45.7% win rate over 365 games"
+    ],
+    "avoid_units": []
+  },
+  "chaos-knights": {
+    "preferred_detachments": [
+      "Houndpack Lance + Hunting Warpack (3 DP)",
+      "Infernal Lance (3 DP)",
+      "Iconoclast Fiefdom + Traitoris Lance (3 DP)"
+    ],
+    "core_combos": [
+      "Most-taken units in recent winning lists (rank order): War Dog Karnivore, War Dog Brigand, War Dog Stalker, War Dog Executioner, Knight Despoiler, War Dog Huntsman, Knight Desecrator, Knight Rampager",
+      "Faction standing: Grim #24 of 28, 46.3% win rate over 361 games"
+    ],
+    "avoid_units": []
+  },
+  "chaos-space-marines": {
+    "preferred_detachments": [
+      "Cabal of Chaos + Veterans of the Long War (3 DP)",
+      "Creations of Bile (3 DP)",
+      "Renegade Raiders (3 DP)"
+    ],
+    "core_combos": [
+      "Most-taken units in recent winning lists (rank order): Cultist Mob, Mutilators, Chaos Bikers, Kravek Morne, Chaos Terminator Squad, Sorcerer in Terminator Armour, Defiler, Chaos Rhino, Chosen, Fabius Bile",
+      "Faction standing: Grim #28 of 28, 43.8% win rate over 654 games"
+    ],
+    "avoid_units": []
+  },
+  "death-guard": {
+    "preferred_detachments": [
+      "Paragons of Putrescence + Shamblerot Vectorium (3 DP)",
+      "Virulent Vectorium (3 DP)",
+      "Death Lord’s Chosen + Paragons of Putrescence (3 DP)"
+    ],
+    "core_combos": [
+      "Typhus can lead Poxwalkers (both meta staples)",
+      "Malignant Plaguecaster can lead Plague Marines (both meta staples)",
+      "Malignant Plaguecaster can lead Poxwalkers (both meta staples)",
+      "Noxious Blightbringer can lead Plague Marines (both meta staples)",
+      "Noxious Blightbringer can lead Poxwalkers (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Poxwalkers, Typhus, Malignant Plaguecaster, Chaos Rhino, Myphitic Blight-haulers, Noxious Blightbringer, Mortarion, Plague Marines, Defiler",
+      "Faction standing: Elite #6 of 28, 52.1% win rate over 875 games"
+    ],
+    "avoid_units": []
+  },
+  "drukhari": {
+    "preferred_detachments": [
+      "Exhibition of Slaughter + Skysplinter Assault (3 DP)",
+      "Exhibition of Slaughter + Spectacle of Spite (3 DP)",
+      "Exhibition of Slaughter + Kabalite Cartel (3 DP)"
+    ],
+    "core_combos": [
+      "Lelith Hesperax can lead Wyches (both meta staples)",
+      "Drazhar can lead Incubi (both meta staples)",
+      "Archon can lead Incubi (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Wyches, Venom, Scourges with Heavy Weapons, Lelith Hesperax, Incubi, Raider, Drazhar, Mandrakes, Hellions, Archon",
+      "Faction standing: Contested #20 of 28, 47.2% win rate over 270 games"
+    ],
+    "avoid_units": []
+  },
+  "emperors-children": {
+    "preferred_detachments": [
+      "Coterie of the Conceited (3 DP)",
+      "Court of the Phoenician + Frenzied Host (3 DP)",
+      "Carnival of Excess (3 DP)"
+    ],
+    "core_combos": [
+      "Lord Exultant can lead Infractors (both meta staples)",
+      "Lord Exultant can lead Tormentors (both meta staples)",
+      "Lucius the Eternal can lead Flawless Blades (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Tormentors, Defiler, Chaos Rhino, Infractors, Lord Exultant, Flawless Blades, Lucius the Eternal, Maulerfiend, Daemon Prince of Slaanesh with Wings, Noise Marines",
+      "Faction standing: Grim #27 of 28, 44.4% win rate over 507 games"
+    ],
+    "avoid_units": []
+  },
+  "genestealer-cults": {
+    "preferred_detachments": [
+      "Biosanctic Broodsurge + Purestrain Broodswarm (3 DP)",
+      "Final Day + Xenocult Masses (3 DP)",
+      "Host of Ascension (3 DP)"
+    ],
+    "core_combos": [
+      "Biophagus can lead Acolyte Hybrids with Autopistols (both meta staples)",
+      "Biophagus can lead Acolyte Hybrids with Hand Flamers (both meta staples)",
+      "Biophagus can lead Hybrid Metamorphs (both meta staples)",
+      "Biophagus can lead Neophyte Hybrids (both meta staples)",
+      "Patriarch can lead Purestrain Genestealers (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Purestrain Genestealers, Achilles Ridgerunners, Biophagus, Acolyte Hybrids with Autopistols, Patriarch, Hybrid Metamorphs, Neophyte Hybrids, Acolyte Hybrids with Hand Flamers, Atalan Jackals, Abominant",
+      "Faction standing: Battleline #11 of 28, 50.4% win rate over 123 games"
+    ],
+    "avoid_units": []
+  },
+  "grey-knights": {
+    "preferred_detachments": [
+      "Warpbane Task Force (3 DP)",
+      "Argent Assault + Banishers (3 DP)",
+      "Brotherhood Strike + Fires of Purgation (3 DP)"
+    ],
+    "core_combos": [
+      "Castellan Crowe can lead Purifier Squad (both meta staples)",
+      "Brotherhood Librarian can lead Brotherhood Terminator Squad (both meta staples)",
+      "Brotherhood Librarian can lead Paladin Squad (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Strike Squad, Grand Master in Nemesis Dreadknight, Purifier Squad, Razorback, Interceptor Squad, Castellan Crowe, Nemesis Dreadknight, Brotherhood Librarian, Paladin Squad, Brotherhood Terminator Squad",
+      "Faction standing: Contested #17 of 28, 48.1% win rate over 303 games"
+    ],
+    "avoid_units": []
+  },
+  "imperial-knights": {
+    "preferred_detachments": [
+      "Freeblade Company (3 DP)",
+      "Dominus Foebreakers + Valourstrike Lance (3 DP)",
+      "Questoris Companions (3 DP)"
+    ],
+    "core_combos": [
+      "Most-taken units in recent winning lists (rank order): Knight Castellan, Armiger Warglaive, Knight Gallant, Knight Crusader, Armiger Helverin, Cerastus Knight Lancer, Knight Errant, Knight Destrier, Canis Rex, Knight Warden",
+      "Faction standing: Contested #18 of 28, 47.5% win rate over 371 games"
+    ],
+    "avoid_units": []
+  },
+  "leagues-of-votann": {
+    "preferred_detachments": [
+      "Hearthguard Covenant + Needgaârd Oathband (3 DP)",
+      "Farseekers + Needgaârd Oathband (3 DP)",
+      "Hearthguard Covenant + Mercenary Oathband (3 DP)"
+    ],
+    "core_combos": [
+      "Most-taken units in recent winning lists (rank order): Hernkyn Yaegirs, Kapricus Carrier, Brôkhyr Thunderkyn, Hernkyn Pioneers, Einhyr Hearthguard, Hekaton Land Fortress, Hearthkyn Warriors, Memnyr Strategist, Sagitaur, Buri Aegnirssen",
+      "Faction standing: Battleline #10 of 28, 50.4% win rate over 510 games"
+    ],
+    "avoid_units": []
+  },
   "necrons": {
     "preferred_detachments": [
       "Cursed Legion + Skyshroud Spearhead (3 DP)",
       "Awakened Dynasty (3 DP)",
-      "Starshatter Arsenal"
+      "Starshatter Arsenal (3 DP)"
     ],
     "core_combos": [
-      "6x Lokhust Destroyers led by a Lokhust Lord (top S-tier damage core)",
-      "3-6x Skorpekh Destroyers led by a Skorpekh Lord (primary melee counter-punch)",
-      "Imotekh the Stormlord for extra resource/command generation",
-      "C'tan Shard of the Void Dragon and/or C'tan Shard of the Nightbringer as durable centerpiece threats",
-      "6x Canoptek Wraiths paired with a Technomancer (never run Technomancer without Wraiths)",
-      "10x Immortals paired with a Plasmancer or Chronomancer, plus Tomb Blades or Flayed Ones for secondary scoring"
+      "Lokhust Lord can lead Lokhust Destroyers (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Nekrosor Ammentar, Canoptek Reanimator, Ophydian Destroyers, C’tan Shard of the Void Dragon, Lokhust Lord, Lokhust Destroyers, Skorpekh Lord, Plasmancer, Flayed Ones, Technomancer",
+      "Faction standing: Grim #21 of 28, 46.8% win rate over 917 games"
     ],
-    "avoid_units": [
-      "Seraptek Heavy Construct (overcosted Titanic Forge World model, avoid in competitive lists)",
-      "The Silent King (unless building a dedicated vehicle-skew list)"
-    ]
+    "avoid_units": []
   },
-  "adeptus-astartes": {
+  "orks": {
     "preferred_detachments": [
-      "Gladius Task Force",
-      "Stormlance Task Force",
-      "Ironstorm Spearhead"
+      "War Horde (3 DP)",
+      "Brute Bosses + Bully Boyz + Da Big Hunt (3 DP)",
+      "Blitz Brigade + Bully Boyz + Wreckas (3 DP)"
     ],
     "core_combos": [
-      "Gladiator Lancers or Ballistus Dreadnoughts for reliable long-range anti-tank",
-      "Jump Pack Intercessors and Scouts for fast secondary scoring and screening",
-      "Infiltrators to screen out 12-inch deep strike zones on home objectives"
+      "Ghazghkull Thraka can lead Meganobz (both meta staples)",
+      "Nazdreg can lead Meganobz (both meta staples)",
+      "Big Mek with Shokk Attack Gun can lead Tankbustas (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Gretchin, Meganobz, Ghazghkull Thraka, Nazdreg, Warboss, Tankbustas, Battlewagon, Big Mek Dakkarig, Big Mek with Shokk Attack Gun, Trukk",
+      "Faction standing: Contested #13 of 28, 49.2% win rate over 1129 games"
+    ],
+    "avoid_units": []
+  },
+  "tau-empire": {
+    "preferred_detachments": [
+      "Retaliation Cadre (3 DP)",
+      "Experimental Prototype Cadre + Kauyon (3 DP)",
+      "Mont’ka (3 DP)"
+    ],
+    "core_combos": [
+      "Commander Farsight can lead Crisis Fireknife Battlesuits (both meta staples)",
+      "Commander Farsight can lead Crisis Sunforge Battlesuits (both meta staples)",
+      "Commander in Coldstar Battlesuit can lead Crisis Fireknife Battlesuits (both meta staples)",
+      "Commander in Coldstar Battlesuit can lead Crisis Sunforge Battlesuits (both meta staples)",
+      "Commander in Enforcer Battlesuit can lead Crisis Fireknife Battlesuits (both meta staples)",
+      "Commander in Enforcer Battlesuit can lead Crisis Sunforge Battlesuits (both meta staples)",
+      "Darkstrider can lead Pathfinder Team (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Stealth Battlesuits, Pathfinder Team, Commander Farsight, Commander in Coldstar Battlesuit, Crisis Fireknife Battlesuits, The Twin Lance, Crisis Sunforge Battlesuits, Broadside Battlesuits, Commander in Enforcer Battlesuit, Darkstrider",
+      "Faction standing: Battleline #12 of 28, 50.3% win rate over 563 games"
+    ],
+    "avoid_units": []
+  },
+  "thousand-sons": {
+    "preferred_detachments": [
+      "Grand Coven (3 DP)",
+      "Rubricae Phalanx (3 DP)",
+      "Sekhetar Cohort + Warpforged Cabal (3 DP)"
+    ],
+    "core_combos": [
+      "Sorcerer can lead Rubric Marines (both meta staples)",
+      "Sorcerer in Terminator Armour can lead Scarab Occult Terminators (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Rubric Marines, Magnus the Red, Tzaangor Enlightened with Fatecaster Greatbows, Sekhetar Robots, Chaos Spawn, Sorcerer, Daemon Prince of Tzeentch with Wings, Defiler, Scarab Occult Terminators, Sorcerer in Terminator Armour",
+      "Faction standing: Grim #22 of 28, 46.7% win rate over 237 games"
+    ],
+    "avoid_units": []
+  },
+  "tyranids": {
+    "preferred_detachments": [
+      "Subterranean Assault (3 DP)",
+      "Invasion Fleet (3 DP)",
+      "Assimilation Swarm + Talons of the Norn Queen (3 DP)"
+    ],
+    "core_combos": [
+      "Tyranid Prime with Lash Whip can lead Hormagaunts (both meta staples)",
+      "Hyperadapted Raveners can lead Raveners (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Biovores, Tyranid Prime with Lash Whip, Hormagaunts, Maleceptor, Von Ryan’s Leapers, Hyperadapted Raveners, Raveners, Neurolictor, Tyrannofex, The Red Terror",
+      "Faction standing: Contested #16 of 28, 48.2% win rate over 842 games"
+    ],
+    "avoid_units": []
+  },
+  "world-eaters": {
+    "preferred_detachments": [
+      "Berzerker Warband + Vessels of Wrath (3 DP)",
+      "Berzerker Warband + Brazen Engines (3 DP)",
+      "Berzerker Warband + Butchers of Khorne (3 DP)"
+    ],
+    "core_combos": [
+      "Slaughterbound can lead Eightbound (both meta staples)",
+      "Slaughterbound can lead Exalted Eightbound (both meta staples)",
+      "Khârn the Betrayer can lead Khorne Berzerkers (both meta staples)",
+      "Lord Invocatus can lead Eightbound (both meta staples)",
+      "Lord Invocatus can lead Exalted Eightbound (both meta staples)",
+      "Lord Invocatus can lead Khorne Berzerkers (both meta staples)",
+      "Master of Executions can lead Khorne Berzerkers (both meta staples)",
+      "Most-taken units in recent winning lists (rank order): Jakhals, Slaughterbound, Khorne Berzerkers, Exalted Eightbound, Khârn the Betrayer, Chaos Rhino, Angron, Lord Invocatus, Eightbound, Master of Executions",
+      "Faction standing: Battleline #8 of 28, 51.7% win rate over 985 games"
     ],
     "avoid_units": []
   }
