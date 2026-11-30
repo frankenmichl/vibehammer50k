@@ -1,0 +1,218 @@
+"""Roster validation: our own checks plus the wh40kdc rules engine."""
+import pytest
+
+from database import fetch_detachments_for_faction, fetch_enhancements_for_faction, fetch_units_for_faction
+from list_builder import validate_and_price_roster
+from tests.rosters import VALID_NECRONS_POINTS, valid_necrons
+
+
+@pytest.fixture(scope="module")
+def necrons():
+    return {
+        "units": {u["unit_id"]: u for u in fetch_units_for_faction("necrons") if u["point_options"]},
+        "detachments": fetch_detachments_for_faction("necrons"),
+        "enhancements": fetch_enhancements_for_faction("necrons"),
+    }
+
+
+@pytest.fixture
+def check(necrons):
+    def _check(roster, *, mode="shopping", inventory=None, limit=2000, pool=99999):
+        ok, errors, warnings, result = validate_and_price_roster(
+            roster, "necrons", necrons["units"], necrons["detachments"], necrons["enhancements"],
+            inventory or {}, limit, mode, pool,
+        )
+        return ok, errors, warnings, result
+    return _check
+
+
+def has_error(errors, text):
+    return any(text in e for e in errors)
+
+
+def test_valid_roster(check):
+    ok, errors, warnings, result = check(valid_necrons())
+    assert ok, errors
+    assert result["total_points"] == VALID_NECRONS_POINTS
+    assert result["detachments"] == [{"name": "Awakened Dynasty", "detachment_points": 3}]
+    assert result["force_disposition"] in ("take-and-hold", "priority-assets")
+    overlord = result["units"][0]
+    assert overlord["enhancement"]["name"] == "Enaegic Dermal Bond"
+    assert overlord["attached_to_name"] == "Necron Warriors"
+
+
+def test_enhancement_cost_is_added_to_bearer(check, necrons):
+    _, _, _, result = check(valid_necrons())
+    overlord = result["units"][0]
+    base = necrons["units"]["overlord"]["point_options"][0]["points"]
+    assert overlord["points"] == base + overlord["enhancement"]["points"]
+
+
+@pytest.mark.parametrize("payload", [["a", "list"], "a string", None, 42])
+def test_non_object_response(check, payload):
+    ok, errors, _, result = check(payload)
+    assert not ok
+    assert has_error(errors, "single JSON object")
+    assert result["units"] == []
+
+
+def test_malformed_unit_fields_do_not_crash(check):
+    roster = {"detachments": "Awakened Dynasty", "units": [
+        {"unit_id": "necron-warriors", "models": "six"},
+        {"unit_id": "overlord", "models": 1, "is_warlord": "false"},
+        "not an object",
+        {"unit_id": "does-not-exist", "models": 1},
+    ]}
+    ok, errors, _, _ = check(roster)
+    assert not ok
+    assert has_error(errors, "'models' must be a positive integer")
+    assert has_error(errors, "Missing a Warlord")  # "false" as a string is not true
+    assert has_error(errors, "must be a JSON object")
+    assert has_error(errors, "Unknown unit_id 'does-not-exist'")
+
+
+def test_invalid_squad_size(check):
+    roster = valid_necrons()
+    roster["units"][1]["models"] = 7
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "Invalid squad size for 'Necron Warriors' (7 models)")
+
+
+def test_unknown_detachment(check):
+    roster = valid_necrons()
+    roster["detachments"] = ["Totally Made Up"]
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "Unknown detachment 'Totally Made Up'")
+
+
+def test_missing_detachment(check):
+    roster = valid_necrons()
+    del roster["detachments"]
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "No detachment chosen")
+
+
+def test_detachment_point_budget(check):
+    roster = valid_necrons()
+    roster["detachments"] = ["Awakened Dynasty", "Skyshroud Spearhead"]  # 3 + 1 DP
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "Detachments cost 4 DP")
+
+
+def test_enhancement_from_other_detachment(check):
+    roster = valid_necrons()
+    roster["units"][0]["enhancement"] = "Murdermind"  # Cursed Legion
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "belongs to Cursed Legion")
+
+
+def test_unknown_enhancement(check):
+    roster = valid_necrons()
+    roster["units"][0]["enhancement"] = "Sword of Plot Armour"
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "Unknown enhancement")
+
+
+def test_rules_engine_rejects_enhancement_on_epic_hero(check):
+    roster = valid_necrons()
+    roster["units"].append({"unit_id": "imotekh-the-stormlord", "models": 1, "enhancement": "Veil of Darkness"})
+    ok, errors, _, _ = check(roster, limit=3000)
+    assert not ok and has_error(errors, "[enhancement-on-epic-hero]")
+
+
+def test_rules_engine_rejects_multiple_warlords(check):
+    roster = valid_necrons()
+    roster["units"][5]["is_warlord"] = True
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "[multiple-warlords]")
+
+
+def test_rules_engine_rejects_illegal_leader_attachment(check):
+    roster = valid_necrons()
+    roster["units"][5]["attached_to"] = "necron-warriors"  # Lokhust Lord cannot lead Warriors
+    ok, errors, _, _ = check(roster)
+    assert not ok and any("leader" in e for e in errors), errors
+
+
+def test_attached_to_unit_not_in_roster(check):
+    roster = valid_necrons()
+    roster["units"][5]["attached_to"] = "lokhust-heavy-destroyers"
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "not a (free) unit in the roster")
+
+
+def test_points_limit_exceeded(check):
+    ok, errors, _, _ = check(valid_necrons(), limit=1500)
+    assert not ok and has_error(errors, "Points limit exceeded: 1980 / 1500")
+
+
+def test_under_strength(check):
+    roster = valid_necrons()
+    roster["units"] = roster["units"][:2]
+    ok, errors, _, _ = check(roster)
+    assert not ok and has_error(errors, "under-strength")
+
+
+def test_under_strength_target_respects_small_collections(check):
+    roster = valid_necrons()
+    roster["units"] = roster["units"][:2]
+    # The whole collection is worth only 300 pts, so a small list is acceptable.
+    _, errors, _, _ = check(roster, mode="owned", pool=300, inventory=stock(roster))
+    assert not has_error(errors, "under-strength"), errors
+
+
+def stock(roster, kind="battle_ready"):
+    needed = {}
+    for u in roster["units"]:
+        needed[u["unit_id"]] = needed.get(u["unit_id"], 0) + u["models"]
+    return {
+        uid: {"models": {"battle_ready": 0, "built": 0, "owned": 0, kind: n}}
+        for uid, n in needed.items()
+    }
+
+
+def test_copy_tiers_price_third_copy_higher(check):
+    roster = valid_necrons()
+    roster["units"] += [{"unit_id": "lokhust-destroyers", "models": 6}] * 2
+    _, _, _, result = check(roster, limit=3000)
+    prices = [u["points"] for u in result["units"] if u["unit_id"] == "lokhust-destroyers"]
+    assert prices[0] == prices[1] < prices[2]
+
+
+@pytest.mark.parametrize("mode,kind,ok_expected", [
+    ("battle_ready", "battle_ready", True),
+    ("battle_ready", "built", False),
+    ("built", "built", True),
+    ("built", "owned", False),
+    ("owned", "owned", True),
+    ("shopping", None, True),
+])
+def test_collection_modes(check, mode, kind, ok_expected):
+    roster = valid_necrons()
+    inv = stock(roster, kind) if kind else {}
+    ok, errors, _, _ = check(roster, mode=mode, inventory=inv)
+    assert ok == ok_expected, errors
+    if not ok_expected:
+        assert has_error(errors, "Insufficient models")
+
+
+def test_hobby_gaps(check):
+    roster = valid_necrons()
+    inv = stock(roster)
+    inv["necron-warriors"] = {"models": {"battle_ready": 20, "built": 20, "owned": 10}}  # need 60
+    _, _, _, result = check(roster, inventory=inv)
+    gap = next(g for g in result["gaps"] if g["name"] == "Necron Warriors")
+    assert gap == {"name": "Necron Warriors", "needed": 60, "battle_ready": 20,
+                   "to_paint": 20, "to_build": 10, "to_buy": 10}
+
+
+def test_static_loadout_is_enforced(check):
+    roster = valid_necrons()
+    inv = stock(roster, "built")
+    inv["necron-warriors"]["built_loadouts"] = ["Gauss reaper"]
+    ok, errors, _, _ = check(roster, mode="built", inventory=inv)
+    assert not ok and has_error(errors, "statically built with [Gauss reaper]")
+
+    inv["necron-warriors"]["magnetized"] = True
+    ok, errors, _, _ = check(roster, mode="built", inventory=inv)
+    assert ok, errors

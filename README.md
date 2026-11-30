@@ -26,6 +26,17 @@ make run       # http://127.0.0.1:8000
 database after upgrading `wh40kdc` with `make distclean db` (`distclean`
 also removes `.venv`; `rm wh40k.db && make db` only rebuilds the data).
 
+## Tests
+
+```sh
+make test                  # installs pytest on first use, then runs tests/
+make test ARGS="-k api -x" # pass extra pytest arguments
+```
+
+The suite builds its own temporary database and uses temporary copies of
+`inventory.json` / `meta_guides.json`, so your data is never touched. Ollama is
+replaced by a fake that returns canned replies, so no LLM is needed.
+
 ## Files
 
 | File | Purpose |

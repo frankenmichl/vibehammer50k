@@ -1,0 +1,88 @@
+"""Regression tests for the wh40kdc -> SQLite import."""
+import sqlite3
+
+import pytest
+
+from database import (
+    fetch_all_faction_ids,
+    fetch_detachments_for_faction,
+    fetch_enhancements_for_faction,
+    fetch_leader_attachments,
+    fetch_units_for_faction,
+    format_stats,
+    parse_points_options,
+)
+
+
+@pytest.fixture
+def db(test_db):
+    conn = sqlite3.connect(test_db)
+    yield conn
+    conn.close()
+
+
+def test_shared_datasheets_are_kept_per_faction(db):
+    # Rhino exists in several factions; a bare-id primary key used to drop all but one.
+    factions = {r[0] for r in db.execute("SELECT faction_id FROM units WHERE id = 'rhino'")}
+    assert len(factions) > 1
+
+
+def test_every_dataset_unit_is_stored(db):
+    from wh40kdc import Dataset
+    assert db.execute("SELECT COUNT(*) FROM units").fetchone()[0] == len(list(Dataset.embedded().units))
+
+
+def test_weapon_profiles_have_real_stats(db):
+    rows = db.execute(
+        "SELECT range, attacks, skill, strength, ap, damage FROM weapons WHERE unit_id = 'lokhust-destroyers'"
+    ).fetchall()
+    assert ("24\"", "3", "3+", "5", "-2", "2") in rows
+    blank = db.execute("SELECT COUNT(*) FROM weapons WHERE strength = '-'").fetchone()[0]
+    assert blank == 0
+
+
+def test_unit_stats_are_stored():
+    overlord = next(u for u in fetch_units_for_faction("necrons") if u["unit_id"] == "overlord")
+    assert overlord["stats"].startswith("M")
+    assert "T" in overlord["stats"] and "Sv" in overlord["stats"]
+
+
+def test_detachments_and_enhancements_are_imported():
+    dets = {d["name"]: d for d in fetch_detachments_for_faction("necrons")}
+    assert dets["Awakened Dynasty"]["detachment_points"] == 3
+    assert "take-and-hold" in dets["Awakened Dynasty"]["force_dispositions"]
+
+    enh = {e["name"]: e for e in fetch_enhancements_for_faction("necrons")}
+    assert enh["Enaegic Dermal Bond"]["detachment"] == "Awakened Dynasty"
+    assert enh["Enaegic Dermal Bond"]["points"] > 0
+
+
+def test_leader_attachments_are_imported():
+    assert "lokhust-destroyers" in fetch_leader_attachments()["lokhust-lord"]
+
+
+def test_faction_list():
+    ids = fetch_all_faction_ids()
+    assert "necrons" in ids and "adeptus-astartes" in ids
+
+
+def test_parse_points_options_handles_ranges_and_copy_tiers():
+    opts = parse_points_options(
+        '[{"cost": 190, "models": 4, "models_max": 6, "unit_count_max": 2, "unit_count_min": 1},'
+        ' {"cost": 220, "models": 4, "models_max": 6, "unit_count_max": null, "unit_count_min": 3}]'
+    )
+    assert opts == [
+        {"models_min": 4, "models": 6, "points": 190, "unit_count_min": 1, "unit_count_max": 2},
+        {"models_min": 4, "models": 6, "points": 220, "unit_count_min": 3, "unit_count_max": 99},
+    ]
+
+
+@pytest.mark.parametrize("raw", ["not json", "{}", "[1, 2]", '[{"models": 5}]'])
+def test_parse_points_options_rejects_garbage(raw):
+    assert parse_points_options(raw) == []
+
+
+def test_format_stats():
+    line = format_stats('[{"M": 10, "T": 5, "Sv": 3, "invuln_sv": 4, "W": 3, "Ld": 6, "OC": 2}]')
+    assert line == "M10 T5 Sv3+ 4++ W3 Ld6+ OC2"
+    assert format_stats("garbage") == ""

@@ -2,6 +2,7 @@ PYTHON ?= python3
 VENV   := .venv
 BIN    := $(VENV)/bin
 STAMP  := $(VENV)/.installed
+DEV_STAMP := $(VENV)/.installed-dev
 
 # Listen on this machine's address in 192.168.1.0/24 (falls back to localhost).
 # Override with e.g. `make run BIND=127.0.0.1 PORT=8080`.
@@ -9,10 +10,11 @@ LAN_PREFIX ?= 192.168.1.
 BIND ?= $(or $(shell ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $$4); print $$4}' | grep -F -m1 '$(LAN_PREFIX)'),127.0.0.1)
 PORT ?= 8000
 
-.PHONY: help install db run dev clean distclean
+.PHONY: help install install-dev db run dev test clean distclean
 
 help:
 	@echo "make install    create .venv and install requirements"
+	@echo "make test       run the test suite (installs pytest on first use)"
 	@echo "make db         build wh40k.db from the wh40kdc dataset"
 	@echo "make run        start the app on http://$(BIND):$(PORT)"
 	@echo "make dev        same as run, restarts on code changes"
@@ -28,6 +30,15 @@ $(STAMP): requirements.txt
 	$(BIN)/pip install -r requirements.txt
 	touch $(STAMP)
 
+install-dev: $(DEV_STAMP)
+
+$(DEV_STAMP): $(STAMP) requirements-dev.txt
+	$(BIN)/pip install -r requirements-dev.txt
+	touch $(DEV_STAMP)
+
+test: $(DEV_STAMP)
+	$(BIN)/python -m pytest $(ARGS)
+
 wh40k.db: $(STAMP) build_db.py
 	$(BIN)/python build_db.py
 
@@ -40,7 +51,7 @@ dev: $(STAMP) wh40k.db
 	$(BIN)/uvicorn app:app --host $(BIND) --port $(PORT) --reload
 
 clean:
-	rm -rf $(VENV) __pycache__
+	rm -rf $(VENV) __pycache__ tests/__pycache__ .pytest_cache
 
 distclean: clean
 	rm -f wh40k.db

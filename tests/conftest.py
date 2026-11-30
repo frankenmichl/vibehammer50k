@@ -1,0 +1,80 @@
+import json
+import shutil
+
+import httpx
+import pytest
+
+import config
+import database
+import inventory
+import meta
+from build_db import build_sqlite_from_40kdc
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_db(tmp_path_factory):
+    """Build a fresh wh40k.db once per test run, never touching the real one."""
+    db_path = tmp_path_factory.mktemp("db") / "wh40k.db"
+    build_sqlite_from_40kdc(db_path)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(database, "DB_PATH", db_path)
+        yield db_path
+
+
+@pytest.fixture(autouse=True)
+def data_files(tmp_path, monkeypatch):
+    """Per-test inventory.json (empty) and a copy of the real meta_guides.json."""
+    inv_path = tmp_path / "inventory.json"
+    meta_path = tmp_path / "meta_guides.json"
+    shutil.copy(config.META_PATH, meta_path)
+    monkeypatch.setattr(inventory, "INVENTORY_PATH", inv_path)
+    monkeypatch.setattr(meta, "META_PATH", meta_path)
+    return {"inventory": inv_path, "meta": meta_path}
+
+
+@pytest.fixture
+def write_inventory(data_files):
+    def _write(faction_id: str, units: list[dict]):
+        data_files["inventory"].write_text(
+            json.dumps({"factions": {faction_id: {"units": units}}}), encoding="utf-8"
+        )
+    return _write
+
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+    from app import app
+    return TestClient(app)
+
+
+@pytest.fixture
+def fake_ollama(monkeypatch):
+    """Replace Ollama with a queue of canned chat replies.
+
+    Usage: requests = fake_ollama(["reply 1", {"json": "reply 2"}, ...]).
+    Dicts are sent as JSON strings; once the queue is empty, "{}" is returned.
+    The returned list collects every request body sent to /api/chat.
+    """
+    real_client = httpx.AsyncClient
+
+    def install(replies, status_code=200):
+        queue = list(replies)
+        requests = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/tags":
+                return httpx.Response(200, json={"models": [{"name": "fake:1b"}]})
+            requests.append(json.loads(request.content))
+            reply = queue.pop(0) if queue else "{}"
+            if not isinstance(reply, str):
+                reply = json.dumps(reply)
+            return httpx.Response(status_code, json={"message": {"content": reply}})
+
+        def factory(*args, **kwargs):
+            return real_client(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+        monkeypatch.setattr(httpx, "AsyncClient", factory)
+        return requests
+
+    return install
