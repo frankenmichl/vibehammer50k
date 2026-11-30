@@ -90,15 +90,17 @@ def test_prompt_contains_rules_context(client, fake_ollama):
 
 
 def test_generate_keeps_best_attempt_when_never_valid(client, fake_ollama):
-    under = valid_necrons()
-    under["units"] = under["units"][:2]
-    fake_ollama([under, "{}", "{}", "{}"])
+    no_warlord = valid_necrons()
+    no_warlord["units"] = no_warlord["units"][:2]
+    no_warlord["units"][0]["is_warlord"] = False  # a rules error, so autofill must not kick in
+    fake_ollama([no_warlord, "{}", "{}", "{}"])
 
     data = client.post("/api/generate", json=GENERATE).json()
 
     assert data["valid"] is False and data["attempts"] == 4
     assert len(data["units"]) == 2  # the real attempt, not the trailing empty ones
-    assert any("under-strength" in e for e in data["errors"])
+    assert any("Warlord" in e for e in data["errors"])
+    assert data["autofill"] == []
 
 
 def test_generate_when_ollama_errors(client, fake_ollama):

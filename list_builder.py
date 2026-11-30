@@ -4,6 +4,7 @@ from functools import lru_cache
 import httpx
 from fastapi import HTTPException
 
+from autofill import autofill, meta_staples, only_short_on_points
 from database import (
     fetch_detachments_for_faction,
     fetch_enhancements_for_faction,
@@ -14,6 +15,8 @@ from inventory import load_inventory
 from meta import get_faction_meta
 
 MAX_ATTEMPTS = 4
+# Let the code add the missing points once the model is at most this far short.
+AUTOFILL_MAX_GAP = 0.25
 # Streaming keeps tokens flowing, so this only trips if Ollama goes silent
 # (e.g. while loading a large model into memory).
 OLLAMA_TIMEOUT = httpx.Timeout(10.0, read=300.0)
@@ -295,6 +298,7 @@ def validate_and_price_roster(
             ),
             "attached_to": None,
             "attached_to_name": None,
+            "auto": entry.get("_auto"),  # set by autofill: added / upsized / enhancement
         })
 
     # Leader attachments refer to unit ids; each bodyguard unit takes one leader here.
@@ -637,10 +641,28 @@ async def generate_army_list(
         {"role": "user", "content": user_prompt},
     ]
 
+    def validate(roster):
+        return validate_and_price_roster(
+            roster, faction_id, unit_lookup, detachments, enhancements, inv_full_lookup,
+            points_limit, inventory_mode, total_available_pool_points,
+        )
+
+    staples = meta_staples(meta, unit_lookup)
+    avoid_ids = {uid for uid, u in unit_lookup.items() if any(a and a in u["name"].lower() for a in avoid_lower)}
+
+    def try_autofill(roster, attempt):
+        filled = autofill(roster, validate, unit_lookup, enhancements, staples, avoid_ids)
+        if filled is None:
+            return None
+        ok, errors, warnings, result, notes = filled
+        result.update(attempts=attempt, valid=ok, errors=errors, warnings=warnings, autofill=notes)
+        return result
+
     url = f"{ollama_url.rstrip('/')}/api/chat"
     last_errors: list[str] = ["The model never returned valid JSON."]
     last_warnings: list[str] = []
     last_result: dict = {}
+    last_roster = None
 
     async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
         for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -663,27 +685,28 @@ async def generate_army_list(
                 messages.append({"role": "user", "content": "Invalid JSON. Respond strictly with raw JSON."})
                 continue
 
-            is_valid, errors, warnings, priced_result = validate_and_price_roster(
-                parsed,
-                faction_id,
-                unit_lookup,
-                detachments,
-                enhancements,
-                inv_full_lookup,
-                points_limit,
-                inventory_mode,
-                total_available_pool_points,
-            )
+            is_valid, errors, warnings, priced_result = validate(parsed)
             # Keep the most complete attempt to show if the model never gets it right.
             if priced_result["units"] or not last_result.get("units"):
-                last_errors, last_warnings, last_result = errors, warnings, priced_result
+                last_errors, last_warnings, last_result, last_roster = errors, warnings, priced_result, parsed
 
             if is_valid:
-                priced_result.update(attempts=attempt, valid=True, errors=[], warnings=warnings)
+                priced_result.update(attempts=attempt, valid=True, errors=[], warnings=warnings, autofill=[])
                 return priced_result
+
+            gap = (priced_result["target_min"] or points_limit) - priced_result["total_points"]
+            if only_short_on_points(errors) and gap <= points_limit * AUTOFILL_MAX_GAP:
+                filled = try_autofill(parsed, attempt)
+                if filled and filled["valid"]:
+                    return filled
 
             messages.append({"role": "assistant", "content": content})
             messages.append({"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup)})
+
+    if last_roster is not None and only_short_on_points(last_errors):
+        filled = try_autofill(last_roster, MAX_ATTEMPTS)
+        if filled:
+            return filled
 
     result = last_result or {
         "detachments": [],
@@ -695,5 +718,5 @@ async def generate_army_list(
         "units": [],
         "gaps": [],
     }
-    result.update(attempts=MAX_ATTEMPTS, valid=False, errors=last_errors, warnings=last_warnings)
+    result.update(attempts=MAX_ATTEMPTS, valid=False, errors=last_errors, warnings=last_warnings, autofill=[])
     return result

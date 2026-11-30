@@ -345,7 +345,8 @@ function copyRosterText() {
     const gear = u.loadout ? ` - ${u.loadout}` : "";
     const enh = u.enhancement ? ` + ${u.enhancement.name} (+${u.enhancement.points})` : "";
     const lead = u.attached_to_name ? ` (leading ${u.attached_to_name})` : "";
-    lines.push(`${u.models}x ${u.name}${wl}${enh}${lead}${gear} (${u.points} pts)`);
+    const auto = u.auto ? " [auto]" : "";
+    lines.push(`${u.models}x ${u.name}${wl}${enh}${lead}${gear} (${u.points} pts)${auto}`);
   });
   navigator.clipboard.writeText(lines.join("\n"))
     .then(() => alert("Army list copied to clipboard!"))
@@ -420,6 +421,10 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       html += `<div class="warn-box"><strong>Warnings:</strong><ul>${data.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
     }
 
+    if (data.autofill && data.autofill.length > 0) {
+      html += `<div class="gap-box"><strong>🧮 Points topped up by the app</strong> (the model's list was legal but short; units marked AUTO were added from the faction's most-taken units):<ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">${data.autofill.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>`;
+    }
+
     if (data.strategy) {
       html += `<p style="background:#12141a; padding:12px; border-radius:8px; font-size:0.92rem; line-height:1.5; margin-top:0;"><strong>Tactical Gameplan:</strong> ${esc(data.strategy)}</p>`;
     }
@@ -433,6 +438,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
           <div>
             <strong>${esc(u.models)}× ${esc(u.name)}</strong>
             ${u.is_warlord ? '<span class="badge badge-wl">WARLORD</span>' : ''}
+            ${u.auto ? `<span class="badge" title="${esc(u.auto)} by the app to reach the points window">AUTO</span>` : ''}
             ${gearLine}${enhLine}${leadLine}
             <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${esc(u.role)}</div>
           </div>

@@ -46,6 +46,7 @@ replaced by a fake that returns canned replies, so no LLM is needed.
 | `database.py` | Queries against `wh40k.db` |
 | `inventory.py` / `meta.py` / `storage.py` | Collection and meta-briefing JSON files |
 | `list_builder.py` | Prompting Ollama and validating the returned roster |
+| `autofill.py` | Tops up a legal-but-short roster with the faction's most-taken units |
 | `meta_guides.json` | Editable per-faction meta notes fed to the LLM |
 | `static/` | Frontend |
 
