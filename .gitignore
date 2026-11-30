@@ -1,0 +1,12 @@
+# Personal collection & local runtime data
+inventory.json
+wh40k.db
+*.sqlite
+*.db
+
+# Python environment & cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.DS_Store

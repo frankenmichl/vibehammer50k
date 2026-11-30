@@ -1,0 +1,34 @@
+{
+  "necrons": {
+    "preferred_detachments": [
+      "Cursed Legion + Skyshroud Spearhead (3 DP)",
+      "Awakened Dynasty (3 DP)",
+      "Starshatter Arsenal"
+    ],
+    "core_combos": [
+      "6x Lokhust Destroyers led by a Lokhust Lord (top S-tier damage core)",
+      "3-6x Skorpekh Destroyers led by a Skorpekh Lord (primary melee counter-punch)",
+      "Imotekh the Stormlord for extra resource/command generation",
+      "C'tan Shard of the Void Dragon and/or C'tan Shard of the Nightbringer as durable centerpiece threats",
+      "6x Canoptek Wraiths paired with a Technomancer (never run Technomancer without Wraiths)",
+      "10x Immortals paired with a Plasmancer or Chronomancer, plus Tomb Blades or Flayed Ones for secondary scoring"
+    ],
+    "avoid_units": [
+      "Seraptek Heavy Construct (overcosted Titanic Forge World model, avoid in competitive lists)",
+      "The Silent King (unless building a dedicated vehicle-skew list)"
+    ]
+  },
+  "adeptus-astartes": {
+    "preferred_detachments": [
+      "Gladius Task Force",
+      "Stormlance Task Force",
+      "Ironstorm Spearhead"
+    ],
+    "core_combos": [
+      "Gladiator Lancers or Ballistus Dreadnoughts for reliable long-range anti-tank",
+      "Jump Pack Intercessors and Scouts for fast secondary scoring and screening",
+      "Infiltrators to screen out 12-inch deep strike zones on home objectives"
+    ],
+    "avoid_units": []
+  }
+}

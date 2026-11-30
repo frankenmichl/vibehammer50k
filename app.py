@@ -1,0 +1,156 @@
+import httpx
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
+from database import fetch_all_faction_ids, fetch_units_for_faction
+from inventory import get_faction_model_counts, load_inventory, update_unit_inventory
+from list_builder import generate_army_list
+from meta import get_faction_meta, save_faction_meta
+
+app = FastAPI(title="Vibehammer 50.000")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+class UpdateInventoryRequest(BaseModel):
+    faction_id: str
+    unit_id: str
+    unit_name: str
+    battle_ready: int
+    built: int
+    owned: int
+    magnetized: bool = False
+    built_loadouts: list[str] = []
+    notes: str = ""
+
+
+class MetaUpdateRequest(BaseModel):
+    preferred_detachments: list[str]
+    core_combos: list[str]
+    avoid_units: list[str]
+
+
+class GenerateRequest(BaseModel):
+    ollama_url: str = DEFAULT_OLLAMA_URL
+    model: str = DEFAULT_OLLAMA_MODEL
+    faction_id: str
+    opponent_faction: str
+    opponent_notes: str = ""
+    points_limit: int = 2000
+    inventory_mode: str = "built"
+
+
+@app.get("/")
+def serve_index():
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/factions")
+def api_factions():
+    faction_ids = fetch_all_faction_ids()
+    inv = load_inventory()
+    counts = get_faction_model_counts(inv)
+
+    result = [
+        {
+            "id": f_id,
+            "total_models": counts.get(f_id, 0),
+            "has_models": counts.get(f_id, 0) > 0,
+        }
+        for f_id in faction_ids
+    ]
+    result.sort(key=lambda x: (not x["has_models"], -x["total_models"], x["id"]))
+    return result
+
+
+@app.get("/api/units/{faction_id}")
+def api_units(faction_id: str):
+    db_units = fetch_units_for_faction(faction_id)
+    inv = load_inventory()
+    saved_units = inv.get("factions", {}).get(faction_id, {}).get("units", [])
+    inv_map = {u["unit_id"]: u for u in saved_units}
+
+    result = []
+    for u in db_units:
+        saved = inv_map.get(u["unit_id"], {})
+        models = saved.get("models", {"battle_ready": 0, "built": 0, "owned": 0})
+        opts = u["point_options"]
+        pts_display = ", ".join(
+            f"{o['models']} models = {o['points']} pts"
+            + (f" (copy #{o['unit_count_min']}+)" if o["unit_count_min"] > 1 else "")
+            for o in opts
+        ) or u["raw_points"]
+
+        result.append({
+            "unit_id": u["unit_id"],
+            "name": u["name"],
+            "keywords": u["keywords"],
+            "points": pts_display,
+            "weapon_names": u["weapon_names"],
+            "battle_ready": models.get("battle_ready", 0),
+            "built": models.get("built", 0),
+            "owned": models.get("owned", 0),
+            "magnetized": saved.get("magnetized", False),
+            "built_loadouts": saved.get("built_loadouts", []),
+            "notes": saved.get("notes", ""),
+        })
+    return result
+
+
+@app.post("/api/inventory/update")
+def api_update_inventory(req: UpdateInventoryRequest):
+    total = update_unit_inventory(
+        req.faction_id,
+        req.unit_id,
+        req.unit_name,
+        req.battle_ready,
+        req.built,
+        req.owned,
+        req.magnetized,
+        req.built_loadouts,
+        req.notes,
+    )
+    return {"status": "ok", "total_models": total}
+
+
+@app.get("/api/meta/{faction_id}")
+def api_get_meta(faction_id: str):
+    return get_faction_meta(faction_id)
+
+
+@app.post("/api/meta/{faction_id}")
+def api_save_meta(faction_id: str, req: MetaUpdateRequest):
+    save_faction_meta(faction_id, req.model_dump())
+    return {"status": "ok"}
+
+
+@app.get("/api/ollama/models")
+async def api_ollama_models(ollama_url: str = DEFAULT_OLLAMA_URL):
+    url = f"{ollama_url.rstrip('/')}/api/tags"
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            res = await client.get(url)
+            res.raise_for_status()
+            return [m["name"] for m in res.json().get("models", [])]
+    except Exception as e:
+        return {"error": str(e), "models": []}
+
+
+@app.post("/api/generate")
+async def api_generate(req: GenerateRequest):
+    return await generate_army_list(
+        ollama_url=req.ollama_url,
+        model=req.model,
+        faction_id=req.faction_id,
+        opponent_faction=req.opponent_faction,
+        opponent_notes=req.opponent_notes,
+        points_limit=req.points_limit,
+        inventory_mode=req.inventory_mode,
+    )
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)

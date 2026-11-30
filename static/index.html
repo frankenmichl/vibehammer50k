@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vibehammer 50.000</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>⚔️ Vibehammer 50.000</h1>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-inventory">📦 Army Inventory</button>
+      <button class="tab-btn" data-tab="tab-builder">🤖 AI List Builder</button>
+    </div>
+    <div id="save-status" style="font-size:0.85rem; color:#10b981;">Ready</div>
+  </header>
+
+  <!-- TAB 1: INVENTORY -->
+  <div id="tab-inventory" class="tab-panel active">
+    <div class="controls">
+      <select id="faction-select"></select>
+      <input type="text" id="search-input" placeholder="Search unit or keyword (e.g. Terminator, Vehicle)...">
+      <button class="toggle-owned" id="filter-owned-btn">Owned Only (Hide 0)</button>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-box"><span>Total Models</span><strong id="stat-total">0</strong></div>
+      <div class="stat-box"><span style="color:var(--ready)">Battle Ready</span><strong id="stat-ready">0</strong></div>
+      <div class="stat-box"><span style="color:var(--built)">Built</span><strong id="stat-built">0</strong></div>
+      <div class="stat-box"><span style="color:var(--owned)">Owned (Sprue)</span><strong id="stat-owned">0</strong></div>
+    </div>
+
+    <div id="units-list"></div>
+  </div>
+
+  <!-- TAB 2: AI LIST BUILDER -->
+  <div id="tab-builder" class="tab-panel">
+    <div class="builder-grid">
+      <div class="panel-box">
+        <div class="form-group">
+          <label>Ollama Server URL</label>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="ollama-url" value="http://127.0.0.1:11434">
+            <button class="copy-btn" id="refresh-models-btn" title="Refresh available models">↻</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Ollama Model</label>
+          <select id="ollama-model">
+            <option value="qwen3.6:35b">qwen3.6:35b</option>
+            <option value="gemma4:12b">gemma4:12b</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Your Faction</label>
+          <select id="builder-faction"></select>
+        </div>
+        <div class="form-group">
+          <label>Collection Constraint Mode</label>
+          <select id="inventory-mode">
+            <option value="battle_ready">Battle Ready Only (Painted)</option>
+            <option value="built" selected>Built + Battle Ready</option>
+            <option value="owned">All Owned Models (Including Unbuilt)</option>
+            <option value="shopping">Global Meta Optimum + Shopping List</option>
+          </select>
+        </div>
+
+        <details class="meta-drawer">
+          <summary>📘 11th Edition Meta Briefing (Editable)</summary>
+          <div class="form-group" style="margin-top:10px;">
+            <label>Preferred Detachments (one per line)</label>
+            <textarea id="meta-detachments" rows="2"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Core Meta Synergies & Combos (one per line)</label>
+            <textarea id="meta-combos" rows="4"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Avoid Units in Shopping Mode (one per line)</label>
+            <textarea id="meta-avoid" rows="2"></textarea>
+          </div>
+          <button class="copy-btn" id="save-meta-btn" style="width:100%;">💾 Save Meta Briefing</button>
+        </details>
+
+        <div class="form-group">
+          <label>Opponent Faction</label>
+          <select id="opponent-faction"></select>
+        </div>
+        <div class="form-group">
+          <label>Opponent Archetype / Notes (optional)</label>
+          <textarea id="opponent-notes" rows="2" placeholder="e.g. Heavy vehicle/monster skew, high toughness, fast melee pressure..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Points Limit</label>
+          <input type="number" id="points-limit" value="2000" step="250">
+        </div>
+        <button class="primary-btn" id="generate-btn">✨ Generate Optimal List</button>
+      </div>
+
+      <div class="panel-box" id="roster-output">
+        <div style="color:var(--muted); text-align:center; padding:60px 20px;">
+          Select your faction, opponent, and constraint mode on the left, then click <strong>"Generate Optimal List"</strong>.<br><br>
+          Your local LLM will build the roster while Python deterministically validates points, squad sizes, wargear, enhancements, and collection stock.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
