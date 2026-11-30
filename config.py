@@ -8,3 +8,5 @@ STATIC_DIR = BASE_DIR / "static"
 
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_MODEL = "qwen3.6:35b"
+DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
+DEFAULT_OPENAI_URL = "https://api.openai.com/v1"

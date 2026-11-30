@@ -66,6 +66,8 @@ def fake_ollama(monkeypatch):
         def handler(request: httpx.Request) -> httpx.Response:
             if request.url.path == "/api/tags":
                 return httpx.Response(200, json={"models": [{"name": "fake:1b"}]})
+            if request.url.path.endswith("/models"):
+                return httpx.Response(200, json={"data": [{"id": "gpt-fake"}, {"id": "another"}]})
             requests.append(json.loads(request.content))
             reply = queue.pop(0) if queue else "{}"
             if isinstance(reply, Exception):
@@ -74,6 +76,12 @@ def fake_ollama(monkeypatch):
                 reply = json.dumps(reply)
             if status_code >= 400:
                 return httpx.Response(status_code, json={"error": reply})
+            if request.url.path.endswith("/chat/completions"):
+                # OpenAI-compatible servers stream SSE "data:" lines.
+                half = len(reply) // 2
+                events = [{"choices": [{"delta": {"content": part}}]} for part in (reply[:half], reply[half:])]
+                body = "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+                return httpx.Response(status_code, content=body)
             # Ollama streams NDJSON: a thinking chunk, the answer in two pieces, then done.
             half = len(reply) // 2
             chunks = [

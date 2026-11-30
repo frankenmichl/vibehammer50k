@@ -451,3 +451,5 @@ details.meta-drawer summary {
   border-radius: 6px;
   padding: 2px 4px;
 }
+
+[hidden] { display: none !important; }

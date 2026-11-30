@@ -1,7 +1,6 @@
 import json
 from functools import lru_cache
 
-import httpx
 from fastapi import HTTPException
 
 from autofill import autofill, meta_staples, only_short_on_points
@@ -11,15 +10,13 @@ from database import (
     fetch_leader_attachments,
     fetch_units_for_faction,
 )
+from llm import LLMError, extract_json, make_chat
 from inventory import describe_builds, load_inventory, models_for_loadout, unit_builds
 from meta import get_faction_meta
 
 MAX_ATTEMPTS = 4
 # Let the code add the missing points once the model is at most this far short.
 AUTOFILL_MAX_GAP = 0.25
-# Streaming keeps tokens flowing, so this only trips if Ollama goes silent
-# (e.g. while loading a large model into memory).
-OLLAMA_TIMEOUT = httpx.Timeout(10.0, read=300.0)
 INVENTORY_MODES = ("battle_ready", "built", "owned", "shopping")
 
 # wh40kdc rule codes that duplicate checks we already do ourselves (against the
@@ -542,39 +539,9 @@ STRICT RULES:
     return system_prompt, user_prompt
 
 
-class OllamaError(RuntimeError):
-    pass
-
-
-async def _ollama_chat(client: httpx.AsyncClient, url: str, payload: dict) -> str:
-    """Stream a chat completion and return the answer text (thinking is dropped)."""
-    parts: list[str] = []
-    async with client.stream("POST", url, json={**payload, "stream": True}) as res:
-        if res.status_code >= 400:
-            body = (await res.aread()).decode(errors="replace")
-            try:
-                body = json.loads(body).get("error", body)
-            except (ValueError, AttributeError):
-                pass
-            raise OllamaError(f"HTTP {res.status_code}: {body}".strip())
-        async for line in res.aiter_lines():
-            if not line.strip():
-                continue
-            chunk = json.loads(line)
-            if chunk.get("error"):
-                raise OllamaError(chunk["error"])
-            parts.append((chunk.get("message") or {}).get("content") or "")
-    return "".join(parts)
-
-
-def _describe_error(exc: Exception) -> str:
-    if isinstance(exc, httpx.TimeoutException):
-        return f"no response for {OLLAMA_TIMEOUT.read:.0f}s ({type(exc).__name__})"
-    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-
-
 async def generate_army_list(
-    ollama_url: str,
+    provider: str,
+    llm_url: str,
     model: str,
     faction_id: str,
     opponent_faction: str,
@@ -691,28 +658,20 @@ async def generate_army_list(
         result.update(attempts=attempt, valid=ok, errors=errors, warnings=warnings, autofill=notes)
         return result
 
-    url = f"{ollama_url.rstrip('/')}/api/chat"
     last_errors: list[str] = ["The model never returned valid JSON."]
     last_warnings: list[str] = []
     last_result: dict = {}
     last_roster = None
 
-    async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
+    async with make_chat(provider, llm_url, model, think) as llm:
         for attempt in range(1, MAX_ATTEMPTS + 1):
-            payload = {
-                "model": model,
-                "messages": messages,
-                "format": "json",
-                "think": think,
-                "options": {"temperature": 0.3, "num_ctx": 24576},
-            }
             try:
-                content = await _ollama_chat(client, url, payload)
-            except (httpx.HTTPError, OllamaError, ValueError) as e:
-                raise HTTPException(status_code=502, detail=f"Ollama request to {url} failed: {_describe_error(e)}")
+                content = await llm.chat(messages)
+            except LLMError as e:
+                raise HTTPException(status_code=502, detail=str(e))
 
             try:
-                parsed = json.loads(content)
+                parsed = json.loads(extract_json(content))
             except json.JSONDecodeError:
                 messages.append({"role": "assistant", "content": content})
                 messages.append({"role": "user", "content": "Invalid JSON. Respond strictly with raw JSON."})

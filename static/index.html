@@ -40,21 +40,31 @@
     <div class="builder-grid">
       <div class="panel-box">
         <div class="form-group">
-          <label>Ollama Server URL</label>
+          <label>AI Provider</label>
+          <select id="llm-provider">
+            <option value="ollama">Ollama (local)</option>
+            <option value="anthropic">Claude (Anthropic API)</option>
+            <option value="openai">OpenAI-compatible API</option>
+          </select>
+        </div>
+        <div class="form-group" id="llm-url-group">
+          <label id="llm-url-label">Ollama Server URL</label>
           <div style="display:flex; gap:6px;">
             <input type="text" id="ollama-url" value="http://127.0.0.1:11434">
+            <input type="text" id="openai-url" value="https://api.openai.com/v1" hidden>
             <button class="copy-btn" id="refresh-models-btn" title="Refresh available models">↻</button>
           </div>
         </div>
         <div class="form-group">
-          <label>Ollama Model</label>
+          <label>Model</label>
           <select id="ollama-model">
             <option value="qwen3.6:35b">qwen3.6:35b</option>
             <option value="gemma4:12b">gemma4:12b</option>
           </select>
+          <small id="llm-hint" style="color:var(--muted)"></small>
         </div>
         <div class="form-group">
-          <label class="mag"><input type="checkbox" id="ollama-think"> Let the model think first (very slow; qwen3.6 often answers with nothing afterwards)</label>
+          <label class="mag"><input type="checkbox" id="ollama-think"> <span id="llm-think-label">Let the model think first (very slow; qwen3.6 often answers with nothing afterwards)</span></label>
         </div>
         <div class="form-group">
           <label>Your Faction</label>

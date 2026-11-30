@@ -2,4 +2,5 @@ fastapi>=0.100
 pydantic>=2
 uvicorn[standard]
 httpx
+anthropic>=2
 wh40kdc

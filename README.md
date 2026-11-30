@@ -5,8 +5,9 @@ A local web app for Warhammer 40,000 (11th edition) players:
 - **Army Inventory** – track, per unit, how many models are battle ready, built
   or still on the sprue, plus magnetized/static wargear and notes
   (stored in `inventory.json`).
-- **AI List Builder** – a local LLM via [Ollama](https://ollama.com) builds an
-  army list from your collection against a chosen opponent. Python checks every
+- **AI List Builder** – an LLM builds an army list: a local model via
+  [Ollama](https://ollama.com), Claude via the Anthropic API, or any
+  OpenAI-compatible API. It builds the list from your collection against a chosen opponent. Python checks every
   answer (points, squad sizes, detachments, enhancements, leaders, warlord,
   stock) using the rules data from [`wh40kdc`](https://pypi.org/project/wh40kdc/)
   and sends errors back to the model until the list is legal. You also get a
@@ -14,7 +15,7 @@ A local web app for Warhammer 40,000 (11th edition) players:
 
 ## Setup
 
-Needs Python 3.11+, `make`, and a running Ollama server for the list builder.
+Needs Python 3.11+, `make`, and one LLM backend for the list builder.
 
 ```sh
 make install   # creates .venv and installs requirements.txt
@@ -26,6 +27,18 @@ make run       # http://127.0.0.1:8000
 database after upgrading `wh40kdc` with `make distclean db` (`distclean`
 also removes `.venv`; `rm wh40k.db && make db` only rebuilds the data).
 
+## LLM providers
+
+Pick the provider in the list builder:
+
+| Provider | Setup |
+|---|---|
+| Ollama (default) | Enter the server URL; models are listed from the server. |
+| Claude | Start the app with `ANTHROPIC_API_KEY` set, e.g. `ANTHROPIC_API_KEY=sk-ant-... make run`. Defaults to `claude-opus-5-5`; "Think harder" raises the effort from medium to high. |
+| OpenAI-compatible | Enter the base URL (e.g. `https://api.openai.com/v1`, OpenRouter, llama.cpp, LM Studio). `OPENAI_API_KEY` is sent if set. |
+
+API keys stay on the server and are never sent to the browser.
+
 ## Tests
 
 ```sh
@@ -34,8 +47,9 @@ make test ARGS="-k api -x" # pass extra pytest arguments
 ```
 
 The suite builds its own temporary database and uses temporary copies of
-`inventory.json` / `meta_guides.json`, so your data is never touched. Ollama is
-replaced by a fake that returns canned replies, so no LLM is needed.
+`inventory.json` / `meta_guides.json`, so your data is never touched. All LLM
+backends are replaced by fakes that return canned replies, so no LLM or API key
+is needed.
 
 ## Files
 
@@ -45,7 +59,8 @@ replaced by a fake that returns canned replies, so no LLM is needed.
 | `build_db.py` | Imports wh40kdc into SQLite (`wh40k.db`) |
 | `database.py` | Queries against `wh40k.db` |
 | `inventory.py` / `meta.py` / `storage.py` | Collection and meta-briefing JSON files |
-| `list_builder.py` | Prompting Ollama and validating the returned roster |
+| `list_builder.py` | Prompting the LLM and validating the returned roster |
+| `llm.py` | Chat backends: Ollama, Claude (Anthropic API), OpenAI-compatible |
 | `autofill.py` | Tops up a legal-but-short roster with the faction's most-taken units |
 | `meta_guides.json` | Editable per-faction meta notes fed to the LLM |
 | `static/` | Frontend |

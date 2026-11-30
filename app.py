@@ -1,6 +1,5 @@
 from typing import Literal
 
-import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,6 +9,7 @@ from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
 from database import DatabaseMissingError, fetch_all_faction_ids, fetch_units_for_faction
 from inventory import get_faction_model_counts, load_inventory, unit_builds, update_unit_inventory
 from list_builder import generate_army_list
+from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, save_faction_meta
 
 app = FastAPI(title="Vibehammer 50.000")
@@ -45,6 +45,8 @@ class MetaUpdateRequest(BaseModel):
 
 
 class GenerateRequest(BaseModel):
+    provider: Literal["ollama", "anthropic", "openai"] = "ollama"
+    # Server URL for Ollama / OpenAI-compatible providers (unused for Claude).
     ollama_url: str = DEFAULT_OLLAMA_URL
     model: str = DEFAULT_OLLAMA_MODEL
     faction_id: str
@@ -139,22 +141,25 @@ def api_save_meta(faction_id: str, req: MetaUpdateRequest):
     return {"status": "ok"}
 
 
+@app.get("/api/llm/models")
+async def api_llm_models(provider: str = "ollama", url: str = DEFAULT_OLLAMA_URL):
+    try:
+        return await list_models(provider, url)
+    except LLMError as e:
+        fallback = CLAUDE_SUGGESTED_MODELS if provider == "anthropic" else []
+        return {"error": str(e), "models": fallback}
+
+
 @app.get("/api/ollama/models")
 async def api_ollama_models(ollama_url: str = DEFAULT_OLLAMA_URL):
-    url = f"{ollama_url.rstrip('/')}/api/tags"
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            res = await client.get(url)
-            res.raise_for_status()
-            return [m["name"] for m in res.json().get("models", [])]
-    except Exception as e:
-        return {"error": str(e), "models": []}
+    return await api_llm_models("ollama", ollama_url)
 
 
 @app.post("/api/generate")
 async def api_generate(req: GenerateRequest):
     return await generate_army_list(
-        ollama_url=req.ollama_url,
+        provider=req.provider,
+        llm_url=req.ollama_url,
         model=req.model,
         faction_id=req.faction_id,
         opponent_faction=req.opponent_faction,

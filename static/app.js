@@ -32,7 +32,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
 // --- Remembered settings (per browser) ---------------------------------------
 // Form fields whose last value is restored on the next visit.
 const REMEMBERED_FIELDS = [
-  "faction-select", "ollama-url", "ollama-model", "ollama-think", "builder-faction",
+  "faction-select", "llm-provider", "ollama-url", "openai-url", "ollama-think", "builder-faction",
   "inventory-mode", "opponent-faction", "opponent-notes", "points-limit"
 ];
 const SETTINGS_KEY = "vibehammer.settings";
@@ -74,29 +74,87 @@ REMEMBERED_FIELDS.forEach(id => {
   document.getElementById(id).addEventListener("change", () => rememberField(id));
 });
 
-async function loadOllamaModels() {
-  const url = document.getElementById("ollama-url").value;
+// --- AI provider & model -------------------------------------------------------
+const PROVIDERS = {
+  ollama: {
+    urlField: "ollama-url", urlLabel: "Ollama Server URL",
+    think: "Let the model think first (very slow; qwen3.6 often answers with nothing afterwards)",
+  },
+  anthropic: {
+    urlField: null,
+    think: "Think harder (higher effort: better lists, slower and more expensive)",
+    hint: "Uses ANTHROPIC_API_KEY from the server's environment.",
+  },
+  openai: {
+    urlField: "openai-url", urlLabel: "API Base URL (OpenAI, OpenRouter, llama.cpp, LM Studio, ...)",
+    think: "Think first (ignored by OpenAI-compatible servers)",
+    hint: "Sends OPENAI_API_KEY from the server's environment, if set.",
+  },
+};
+
+function currentProvider() {
+  return document.getElementById("llm-provider").value;
+}
+
+function currentLlmUrl() {
+  const field = PROVIDERS[currentProvider()].urlField;
+  return field ? document.getElementById(field).value : "";
+}
+
+// The chosen model is remembered per provider.
+function modelSettingKey() {
+  return "model-" + currentProvider();
+}
+
+function applyProviderUi() {
+  const p = PROVIDERS[currentProvider()];
+  document.getElementById("llm-url-group").hidden = !p.urlField;
+  ["ollama-url", "openai-url"].forEach(id => { document.getElementById(id).hidden = id !== p.urlField; });
+  if (p.urlLabel) document.getElementById("llm-url-label").textContent = p.urlLabel;
+  document.getElementById("llm-think-label").textContent = p.think;
+  document.getElementById("llm-hint").textContent = p.hint || "";
+}
+
+async function loadModels() {
+  applyProviderUi();
   const sel = document.getElementById("ollama-model");
-  const wanted = loadSettings()["ollama-model"] || sel.value;
+  const settings = loadSettings();
+  // "ollama-model" is where older versions stored the Ollama choice.
+  const wanted = settings[modelSettingKey()] || (currentProvider() === "ollama" ? settings["ollama-model"] : null);
+  const hint = document.getElementById("llm-hint");
+  let models = [];
   try {
-    const res = await fetch("/api/ollama/models?ollama_url=" + encodeURIComponent(url));
-    const models = await res.json();
-    if (Array.isArray(models) && models.length > 0) {
-      sel.innerHTML = "";
-      models.forEach(m => {
-        const opt = document.createElement("option");
-        opt.value = m;
-        opt.textContent = m;
-        sel.appendChild(opt);
-      });
-      if (models.includes(wanted)) sel.value = wanted;
-    } else {
-      console.warn("Could not fetch Ollama models:", models.error || models);
+    const res = await fetch("/api/llm/models?provider=" + encodeURIComponent(currentProvider()) +
+      "&url=" + encodeURIComponent(currentLlmUrl()));
+    const data = await res.json();
+    models = Array.isArray(data) ? data : (data.models || []);
+    if (!Array.isArray(data)) {
+      console.warn("Could not fetch models:", data.error);
+      hint.textContent = "⚠ " + (data.error || "Could not fetch models");
     }
   } catch (e) {
-    console.warn("Could not fetch Ollama models:", e);
+    console.warn("Could not fetch models:", e);
   }
+  if (models.length === 0) return;
+  sel.innerHTML = "";
+  models.forEach(m => {
+    const opt = document.createElement("option");
+    opt.value = m;
+    opt.textContent = m;
+    sel.appendChild(opt);
+  });
+  if (wanted && models.includes(wanted)) sel.value = wanted;
 }
+
+document.getElementById("ollama-model").addEventListener("change", e => {
+  const settings = loadSettings();
+  settings[modelSettingKey()] = e.target.value;
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // storage unavailable: just don't remember
+  }
+});
 
 async function loadMetaForBuilderFaction(factionId) {
   if (!factionId) return;
@@ -147,7 +205,7 @@ async function populateFactionDropdowns(keepSelection = false) {
 }
 
 async function init() {
-  ["ollama-url", "ollama-think", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
+  ["llm-provider", "ollama-url", "openai-url", "ollama-think", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
   await populateFactionDropdowns(false);
   ["faction-select", "builder-faction", "opponent-faction"].forEach(restoreField);
   const sel = document.getElementById("faction-select");
@@ -156,7 +214,7 @@ async function init() {
     await loadUnits(currentFaction);
     await loadMetaForBuilderFaction(document.getElementById("builder-faction").value);
   }
-  loadOllamaModels();
+  loadModels();
 }
 
 async function loadUnits(factionId) {
@@ -422,7 +480,8 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        ollama_url: document.getElementById("ollama-url").value,
+        provider: currentProvider(),
+        ollama_url: currentLlmUrl(),
         think: document.getElementById("ollama-think").checked,
         model: document.getElementById("ollama-model").value,
         faction_id: document.getElementById("builder-faction").value,
@@ -511,8 +570,10 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
 document.getElementById("faction-select").addEventListener("change", e => loadUnits(e.target.value));
 document.getElementById("builder-faction").addEventListener("change", e => loadMetaForBuilderFaction(e.target.value));
 document.getElementById("search-input").addEventListener("input", render);
-document.getElementById("refresh-models-btn").addEventListener("click", loadOllamaModels);
-document.getElementById("ollama-url").addEventListener("change", loadOllamaModels);
+document.getElementById("refresh-models-btn").addEventListener("click", loadModels);
+document.getElementById("llm-provider").addEventListener("change", loadModels);
+document.getElementById("ollama-url").addEventListener("change", loadModels);
+document.getElementById("openai-url").addEventListener("change", loadModels);
 document.getElementById("filter-owned-btn").addEventListener("click", e => {
   onlyOwned = !onlyOwned;
   e.target.classList.toggle("active", onlyOwned);
