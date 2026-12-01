@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from fastapi import HTTPException
 
-from autofill import autofill, drop_bad_enhancements, meta_staples, only_short_on_points
+from autofill import autofill, drop_bad_enhancements, meta_ranking, meta_staples, only_short_on_points
 from database import (
     fetch_detachments_for_faction,
     fetch_enhancements_for_faction,
@@ -309,6 +309,7 @@ def validate_and_price_roster(
             "is_warlord": is_warlord,
             "loadout": loadout,
             "role": str(entry.get("role") or ""),
+            "why": str(entry.get("why") or ""),
             "enhancement": (
                 {"id": enhancement["id"], "name": enhancement["name"], "points": enhancement["points"],
                  "restrictions": enhancement.get("restrictions", "")}
@@ -424,6 +425,7 @@ def validate_and_price_roster(
             ],
             "force_disposition": force_disposition,
             "strategy": str(roster_json.get("strategy") or ""),
+            "detachment_reason": str(roster_json.get("detachment_reason") or ""),
             "total_points": total_points,
             "points_limit": points_limit,
             "target_min": target_min,
@@ -541,6 +543,7 @@ STRICT RULES:
 6. Output ONLY valid JSON matching this schema:
 {{
   "detachments": ["Exact Detachment Name"],
+  "detachment_reason": "One sentence: why these detachments for this list and matchup",
   "strategy": "Concise 3-4 sentence tactical gameplan explaining how this list counters {opponent_faction}",
   "units": [
     {{
@@ -549,6 +552,7 @@ STRICT RULES:
       "is_warlord": false,
       "loadout": "Recommended weapon loadout",
       "role": "e.g. Primary Damage Core / Anti-Tank / Scoring",
+      "why": "One short sentence: why THIS unit, here, against {opponent_faction}",
       "enhancement": null,
       "attached_to": null
     }}
@@ -722,10 +726,50 @@ async def generate_army_list(
     def badness(result):
         return 10 * len(missing_core(result)) + len(idle_leaders(result))
 
+    meta_rank = {name: i + 1 for i, name in enumerate(meta_ranking(meta))}
+    preferred_dets = [d.split(" (")[0].strip() for d in meta.get("preferred_detachments", [])]
+
+    def stock_status(result):
+        """Where each unit comes from in the collection, copies of a datasheet in turn."""
+        used: dict[str, int] = {}
+        for u in result.get("units", []):
+            m = inv_full_lookup.get(u["unit_id"], {}).get("models", {})
+            ready, built, owned = m.get("battle_ready", 0), m.get("built", 0), m.get("owned", 0)
+            start = used.get(u["unit_id"], 0)
+            end = start + u["models"]
+            used[u["unit_id"]] = end
+            if end <= ready:
+                u["stock"] = "painted"
+            elif end <= ready + built:
+                u["stock"] = "built"
+            elif end <= ready + built + owned:
+                u["stock"] = "sprue"
+            elif start < ready + built + owned:
+                u["stock"] = "partial"  # some models owned, the rest still to buy
+            else:
+                u["stock"] = "buy"
+
+    def explain(result):
+        """Facts the app knows for sure, shown next to the model's own reasons."""
+        units = result.get("units", [])
+        for u in units:
+            u["core"] = u["unit_id"] in core_ids
+            u["meta_rank"] = meta_rank.get(u["name"])
+        stock_status(result)
+        dets = " + ".join(d["name"] for d in result.get("detachments", []))
+        result["detachment_meta_rank"] = preferred_dets.index(dets) + 1 if dets in preferred_dets else None
+        result["summary"] = {
+            "units": len(units),
+            # Each unit counts once: core > added by the app > meta pick > the model's own choice.
+            "core": sum(1 for u in units if u["core"]),
+            "auto": sum(1 for u in units if u.get("auto") and not u["core"]),
+            "meta": sum(1 for u in units if u["meta_rank"] and not u["core"] and not u.get("auto")),
+            "other": sum(1 for u in units if not u["core"] and not u.get("auto") and not u["meta_rank"]),
+        }
+
     def finish(result):
         """Mark core units and warn about what the list still lacks."""
-        for u in result.get("units", []):
-            u["core"] = u["unit_id"] in core_ids
+        explain(result)
         notes = [f"Core unit {unit_lookup[c]['name']} is not in the list." for c in missing_core(result)]
         notes += [f"Core unit {n} can't be used in '{inventory_mode}' mode: not enough models." for n in core_unavailable]
         notes += [f"{leader} leads no unit, but could lead {' / '.join(options)}."

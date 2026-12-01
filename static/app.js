@@ -454,6 +454,15 @@ function detachmentLabel(r) {
   return dets || "No detachment";
 }
 
+// Where a unit comes from in the collection (computed by the app, per copy).
+const STOCK_BADGES = {
+  painted: '<span class="badge badge-stock" title="Painted / battle ready in your collection">PAINTED</span>',
+  built: '<span class="badge badge-stock" title="Built but not painted yet">BUILT</span>',
+  sprue: '<span class="badge badge-stock" title="Owned but still on the sprue">ON SPRUE</span>',
+  partial: '<span class="badge badge-buy" title="Some models are in your collection, the rest still to buy">PARTLY OWNED</span>',
+  buy: '<span class="badge badge-buy" title="Not in your collection">TO BUY</span>',
+};
+
 function copyRosterText() {
   if (!lastGeneratedRoster) return;
   const r = lastGeneratedRoster;
@@ -577,7 +586,8 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
     let html = `
       <div class="roster-header">
         <div>
-          <h2 style="margin:0; font-size:1.2rem;">${esc(detachmentLabel(data))}</h2>
+          <h2 style="margin:0; font-size:1.2rem;">${esc(detachmentLabel(data))}${data.detachment_meta_rank ? ` <span class="badge badge-meta" title="Rank among the faction's proven detachments in the meta briefing">META #${esc(data.detachment_meta_rank)}</span>` : ""}</h2>
+          ${data.detachment_reason ? `<div style="font-size:0.85rem; margin-top:4px;">${esc(data.detachment_reason)}</div>` : ""}
           <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">
             Points: <strong style="color:${data.valid ? "#10b981" : "#f87171"};">${esc(data.total_points)} / ${esc(data.points_limit)}</strong>
             (${esc(data.battle_size)}${data.force_disposition ? ", " + esc(data.force_disposition) : ""}, attempts: ${esc(data.attempts)})
@@ -598,6 +608,17 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       html += `<div class="gap-box"><strong>🧮 Points topped up by the app</strong> (the model's list was legal but short; units marked AUTO were added from the faction's most-taken units):<ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">${data.autofill.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>`;
     }
 
+    if (data.summary && data.summary.units) {
+      const s = data.summary;
+      const parts = [
+        s.core ? `${s.core} from your core ★` : "",
+        s.meta ? `${s.meta} meta pick${s.meta > 1 ? "s" : ""}` : "",
+        s.auto ? `${s.auto} added by the app` : "",
+        s.other ? `${s.other} chosen by the model for this matchup` : "",
+      ].filter(Boolean);
+      html += `<p style="font-size:0.88rem; color:var(--muted); margin:0 0 10px;"><strong>${esc(s.units)} units:</strong> ${esc(parts.join(", "))}.</p>`;
+    }
+
     if (data.strategy) {
       html += `<p style="background:#12141a; padding:12px; border-radius:8px; font-size:0.92rem; line-height:1.5; margin-top:0;"><strong>Tactical Gameplan:</strong> ${esc(data.strategy)}</p>`;
     }
@@ -612,9 +633,11 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
             <strong>${esc(u.models)}× ${esc(u.name)}</strong>
             ${u.is_warlord ? '<span class="badge badge-wl">WARLORD</span>' : ''}
             ${u.core ? '<span class="badge badge-core" title="Starred in your core list">★ CORE</span>' : ''}
+            ${u.meta_rank ? `<span class="badge badge-meta" title="Rank among the faction's most-taken units in winning lists">META #${esc(u.meta_rank)}</span>` : ''}
+            ${STOCK_BADGES[u.stock] || ''}
             ${u.auto ? `<span class="badge" title="${esc(u.auto)} by the app to reach the points window">AUTO</span>` : ''}
             ${gearLine}${enhLine}${leadLine}
-            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${esc(u.role)}</div>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${u.role ? `<strong>${esc(u.role)}</strong>` : ""}${u.role && u.why ? " — " : ""}${esc(u.why || "")}</div>
           </div>
           <div style="font-weight:700; color:#e5e7eb;">${esc(u.points)} pts</div>
         </div>

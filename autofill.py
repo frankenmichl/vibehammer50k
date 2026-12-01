@@ -68,14 +68,18 @@ def drop_bad_enhancements(roster: dict, validate: Validator) -> tuple[dict, list
     return repaired, dropped
 
 
-def meta_staples(meta: dict, unit_lookup: dict) -> list[str]:
-    """Unit ids of the faction's most-taken units, in rank order."""
-    ids_by_name = {u["name"]: uid for uid, u in unit_lookup.items()}
+def meta_ranking(meta: dict) -> list[str]:
+    """Names of the faction's most-taken units, in rank order (#1 first)."""
     for line in meta.get("core_combos", []):
         if line.startswith(STAPLES_PREFIX):
-            names = line[len(STAPLES_PREFIX):].split(", ")
-            return [ids_by_name[n] for n in names if n in ids_by_name]
+            return line[len(STAPLES_PREFIX):].split(", ")
     return []
+
+
+def meta_staples(meta: dict, unit_lookup: dict) -> list[str]:
+    """Unit ids of the faction's most-taken units that can be used, in rank order."""
+    ids_by_name = {u["name"]: uid for uid, u in unit_lookup.items()}
+    return [ids_by_name[n] for n in meta_ranking(meta) if n in ids_by_name]
 
 
 def _sizes(unit: dict) -> list[int]:

@@ -36,3 +36,36 @@ def test_worse_second_answer_keeps_the_first(client, fake_ollama):
     data = client.post("/api/generate", json=GENERATE).json()
     assert data["attempts"] == 1
     assert sum("leads no unit" in w for w in data["warnings"]) == 1
+
+
+def test_result_explains_itself(client, fake_ollama):
+    from tests.test_core import star
+    star(client, "monolith", "Monolith", battle_ready=1)
+    star(client, "necron-warriors", "Necron Warriors", core=False, battle_ready=20, built=10)
+    roster = valid_necrons()
+    roster["detachment_reason"] = "Awakened Dynasty buffs the Warriors that hold the middle."
+    roster["units"][1]["why"] = "Sticky objective holders against Ork hordes."
+    fake_ollama([roster])
+    data = client.post("/api/generate", json=GENERATE).json()
+    assert data["valid"] is True
+    assert data["detachment_reason"].startswith("Awakened Dynasty buffs")
+    units = data["units"]
+    assert units[1]["why"] == "Sticky objective holders against Ork hordes."
+    # Collection status per copy: 20 painted Warriors, then 10 built, then none left.
+    warriors = [u for u in units if u["unit_id"] == "necron-warriors"]
+    assert [u["stock"] for u in warriors] == ["painted", "partial", "buy"]  # 20 painted, 10 of 20 built, none
+    assert next(u for u in units if u["unit_id"] == "monolith")["stock"] == "painted"
+    s = data["summary"]
+    assert s["units"] == len(units) and s["core"] == 1
+    assert s["core"] + s["auto"] + s["meta"] + s["other"] == s["units"]
+
+
+def test_meta_ranks_are_the_true_ranks(client, fake_ollama):
+    import meta
+    m = meta.get_faction_meta("necrons")
+    ranking = next(l for l in m["core_combos"] if l.startswith("Most-taken")).split(": ", 1)[1].split(", ")
+    fake_ollama([valid_necrons()])
+    data = client.post("/api/generate", json=GENERATE).json()
+    for u in data["units"]:
+        expected = ranking.index(u["name"]) + 1 if u["name"] in ranking else None
+        assert u["meta_rank"] == expected, u["name"]
