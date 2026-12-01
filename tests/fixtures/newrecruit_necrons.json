@@ -1,0 +1,1282 @@
+{
+ "roster": {
+  "costs": [
+   {
+    "name": "pts",
+    "typeId": "51b2-306e-1021-d207",
+    "value": 1930
+   }
+  ],
+  "costLimits": [
+   {
+    "name": "pts",
+    "typeId": "51b2-306e-1021-d207",
+    "value": 2000
+   }
+  ],
+  "forces": [
+   {
+    "selections": [
+     {
+      "selections": [
+       {
+        "id": "82a649k",
+        "name": "Strike Force (2000 Point limit)",
+        "entryId": "7380-3e40-6ed6-b7cc::baf8-997f-e323-a090",
+        "entryGroupId": "7380-3e40-6ed6-b7cc::b960-4789-a3a6-59cb",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Battle Size"
+       }
+      ],
+      "categories": [
+       {
+        "id": "4ac9-fd30-1e3d-b249",
+        "entryId": "4ac9-fd30-1e3d-b249",
+        "name": "Configuration",
+        "primary": true
+       }
+      ],
+      "id": "82q1m1",
+      "name": "Battle Size",
+      "entryId": "7380-3e40-6ed6-b7cc::564e-fbc6-5266-3ea4",
+      "number": 1,
+      "type": "upgrade",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "costs": [
+         {
+          "name": "Detachment Points",
+          "typeId": "82ae-1066-5107-6ae0",
+          "value": 2
+         }
+        ],
+        "categories": [
+         {
+          "id": "6fe0-3dbe-f7e0-10bb",
+          "name": "Purge the Foe",
+          "entryId": "6fe0-3dbe-f7e0-10bb",
+          "primary": false
+         }
+        ],
+        "id": "81sx14",
+        "name": "Cursed Legion",
+        "entryId": "b04d-22c1-e41b-3aeb::c4ee-83c7-812c-5ff0",
+        "entryGroupId": "b04d-22c1-e41b-3aeb::aa9c-b6d6-f78-12ac",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Detachment"
+       },
+       {
+        "costs": [
+         {
+          "name": "Detachment Points",
+          "typeId": "82ae-1066-5107-6ae0",
+          "value": 1
+         }
+        ],
+        "categories": [
+         {
+          "id": "b4a7-5083-fe94-4d24",
+          "name": "Reconnaissance",
+          "entryId": "b4a7-5083-fe94-4d24",
+          "primary": false
+         }
+        ],
+        "id": "81c191f",
+        "name": "Skyshroud Spearhead",
+        "entryId": "b04d-22c1-e41b-3aeb::51c2-e233-ea51-14df",
+        "entryGroupId": "b04d-22c1-e41b-3aeb::aa9c-b6d6-f78-12ac",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Detachment"
+       }
+      ],
+      "categories": [
+       {
+        "id": "4ac9-fd30-1e3d-b249",
+        "entryId": "4ac9-fd30-1e3d-b249",
+        "name": "Configuration",
+        "primary": true
+       }
+      ],
+      "id": "807suin",
+      "name": "Detachment",
+      "entryId": "b04d-22c1-e41b-3aeb::82f1-b597-7b06-8ba2",
+      "number": 1,
+      "type": "upgrade",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "id": "7zmpl01",
+        "name": "Purge the Foe",
+        "entryId": "8bc8-6bfe-78bd-2480::9c70-af87-0c32-afcf::7da4-f0a6-65ec-da48",
+        "entryGroupId": "8bc8-6bfe-78bd-2480::9c70-af87-0c32-afcf::eece-6d68-6710-7a7f",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Force Disposition"
+       }
+      ],
+      "categories": [
+       {
+        "id": "4ac9-fd30-1e3d-b249",
+        "entryId": "4ac9-fd30-1e3d-b249",
+        "name": "Configuration",
+        "primary": true
+       }
+      ],
+      "id": "7yhee2",
+      "name": "Force Disposition",
+      "entryId": "8bc8-6bfe-78bd-2480::2f69-9148-45b4-86a8",
+      "number": 1,
+      "type": "upgrade",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "categories": [
+         {
+          "id": "4ac9-fd30-1e3d-b249",
+          "name": "Configuration",
+          "entryId": "4ac9-fd30-1e3d-b249",
+          "primary": false
+         }
+        ],
+        "id": "84adu5",
+        "name": "Crucible Characters are visible",
+        "entryId": "f5b-1682-90da-2911::f578-4362-f482-9f54::57cc-822a-1d43-be52",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       },
+       {
+        "categories": [
+         {
+          "id": "4ac9-fd30-1e3d-b249",
+          "name": "Configuration",
+          "entryId": "4ac9-fd30-1e3d-b249",
+          "primary": false
+         }
+        ],
+        "id": "83ksjra",
+        "name": "Legends are visible",
+        "entryId": "f5b-1682-90da-2911::892f-57ca-d650-7199::9ed-cbf4-bfe5-90bf",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       },
+       {
+        "id": "83vb9ie",
+        "name": "Unaligned Forces are visible",
+        "entryId": "f5b-1682-90da-2911::985-e753-2e94-859::2973-ea51-7f8d-5403",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       },
+       {
+        "id": "84mhwdr",
+        "name": "Unaligned Fortifications are visible",
+        "entryId": "f5b-1682-90da-2911::4d37-22c-a45c-64f8::e916-2cf4-a49d-b8c4",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       }
+      ],
+      "categories": [
+       {
+        "id": "4ac9-fd30-1e3d-b249",
+        "entryId": "4ac9-fd30-1e3d-b249",
+        "name": "Configuration",
+        "primary": true
+       }
+      ],
+      "id": "83yd74c",
+      "name": "Show/Hide Options",
+      "entryId": "f5b-1682-90da-2911::e8ef-836a-a9d1-901d",
+      "number": 1,
+      "type": "upgrade",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "id": "2weyz9o",
+        "name": "Gaze of death",
+        "entryId": "90fb-ea69-d860-7dfd::126c-786a-9cdc-4362",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       },
+       {
+        "id": "2xa98fa",
+        "name": "Scythe of the Nightbringer",
+        "entryId": "90fb-ea69-d860-7dfd::75f-98fd-e088-a7e6",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 360
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "9693-cf84-fe69-37a9",
+        "name": "Monster",
+        "entryId": "9693-cf84-fe69-37a9",
+        "primary": false
+       },
+       {
+        "id": "9cfd-1c32-585f-7d5c",
+        "name": "Character",
+        "entryId": "9cfd-1c32-585f-7d5c",
+        "primary": false
+       },
+       {
+        "id": "4f3a-f0f7-6647-348d",
+        "entryId": "4f3a-f0f7-6647-348d",
+        "name": "Epic Hero",
+        "primary": true
+       },
+       {
+        "id": "c619-2086-bbcf-69c9",
+        "name": "Fly",
+        "entryId": "c619-2086-bbcf-69c9",
+        "primary": false
+       },
+       {
+        "id": "90cb-1f23-4f61-9c",
+        "name": "C'tan Shard of the Nightbringer",
+        "entryId": "90cb-1f23-4f61-9c",
+        "primary": false
+       }
+      ],
+      "id": "2uwp1pa",
+      "name": "C'tan Shard of the Nightbringer",
+      "entryId": "90fb-ea69-d860-7dfd::f926-a2fe-3494-24b7",
+      "number": 1,
+      "type": "model",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "id": "yczpdig",
+        "name": "Canoptek tail blades",
+        "entryId": "238e-70a6-3a74-e595::4cf5-d9c7-4cac-7ab3",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       },
+       {
+        "id": "ycy5z4e",
+        "name": "Spear of the Void Dragon",
+        "entryId": "238e-70a6-3a74-e595::3575-502f-fe7d-bee9",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       },
+       {
+        "id": "ycgxydq",
+        "name": "Voltaic storm",
+        "entryId": "238e-70a6-3a74-e595::da3b-9486-fc3b-7ccd",
+        "number": 1,
+        "type": "upgrade",
+        "from": "entry"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 345
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "9693-cf84-fe69-37a9",
+        "name": "Monster",
+        "entryId": "9693-cf84-fe69-37a9",
+        "primary": false
+       },
+       {
+        "id": "9cfd-1c32-585f-7d5c",
+        "name": "Character",
+        "entryId": "9cfd-1c32-585f-7d5c",
+        "primary": false
+       },
+       {
+        "id": "4f3a-f0f7-6647-348d",
+        "entryId": "4f3a-f0f7-6647-348d",
+        "name": "Epic Hero",
+        "primary": true
+       },
+       {
+        "id": "c619-2086-bbcf-69c9",
+        "name": "Fly",
+        "entryId": "c619-2086-bbcf-69c9",
+        "primary": false
+       },
+       {
+        "id": "5d26-dec8-79a9-91f",
+        "name": "C'tan Shard of the Void Dragon",
+        "entryId": "5d26-dec8-79a9-91f",
+        "primary": false
+       }
+      ],
+      "id": "yatdks",
+      "name": "C'tan Shard of the Void Dragon",
+      "entryId": "238e-70a6-3a74-e595::8065-e9c0-dcb5-be1d",
+      "number": 1,
+      "type": "model",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "id": "buvqtrg",
+        "name": "Blade tail and whip coils",
+        "entryId": "d8b6-17d1-7472-3a70::5481-c090-8363-be82",
+        "entryGroupId": "d8b6-17d1-7472-3a70::b3f7-2c0a-1af8-4ad4",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Wargear"
+       },
+       {
+        "id": "buwgsgn",
+        "name": "Enmitic disintegrators",
+        "entryId": "d8b6-17d1-7472-3a70::b50f-3d17-1d8f-ae81",
+        "entryGroupId": "d8b6-17d1-7472-3a70::b3f7-2c0a-1af8-4ad4",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Wargear"
+       },
+       {
+        "id": "bvggka",
+        "name": "Nullstone field generator",
+        "entryId": "d8b6-17d1-7472-3a70::a32a-76af-d6f9-2841",
+        "entryGroupId": "d8b6-17d1-7472-3a70::b3f7-2c0a-1af8-4ad4",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Wargear"
+       },
+       {
+        "id": "bvyj70b",
+        "name": "Unmaker gauntlet",
+        "entryId": "d8b6-17d1-7472-3a70::d3ec-fd61-4989-07d5",
+        "entryGroupId": "d8b6-17d1-7472-3a70::b3f7-2c0a-1af8-4ad4",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Wargear"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 195
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "cf47-a0d7-7207-29dc",
+        "name": "Infantry",
+        "entryId": "cf47-a0d7-7207-29dc",
+        "primary": false
+       },
+       {
+        "id": "9cfd-1c32-585f-7d5c",
+        "name": "Character",
+        "entryId": "9cfd-1c32-585f-7d5c",
+        "primary": false
+       },
+       {
+        "id": "4f3a-f0f7-6647-348d",
+        "entryId": "4f3a-f0f7-6647-348d",
+        "name": "Epic Hero",
+        "primary": true
+       },
+       {
+        "id": "b43e-b010-7d4a-3302",
+        "name": "Destroyer Cult",
+        "entryId": "b43e-b010-7d4a-3302",
+        "primary": false
+       },
+       {
+        "id": "9004-b79b-1359-1788",
+        "name": "Nekrosor Ammentar",
+        "entryId": "9004-b79b-1359-1788",
+        "primary": false
+       }
+      ],
+      "id": "brwjanr",
+      "name": "Nekrosor Ammentar",
+      "entryId": "d8b6-17d1-7472-3a70::1d4b-a179-ae99-3283",
+      "number": 1,
+      "type": "model",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "categories": [
+         {
+          "id": "ccdd-3987-11ed-90cd",
+          "name": "Melee Weapon",
+          "entryId": "ccdd-3987-11ed-90cd",
+          "primary": false
+         },
+         {
+          "id": "eeda-8544-a2f3-3fab",
+          "name": "Ranged Weapon",
+          "entryId": "eeda-8544-a2f3-3fab",
+          "primary": false
+         }
+        ],
+        "id": "3gcmzvm",
+        "name": "Staff of light",
+        "entryId": "c503-8a89-4788-6c55::e3b4-5998-8b15-4d65",
+        "entryGroupId": "c503-8a89-4788-6c55::151b-2df7-5a05-867d",
+        "number": 1,
+        "type": "upgrade",
+        "from": "group",
+        "group": "Wargear::Weapon"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 80
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "14a0-40c9-2748-ae6e",
+        "name": "Mounted",
+        "entryId": "14a0-40c9-2748-ae6e",
+        "primary": false
+       },
+       {
+        "id": "9cfd-1c32-585f-7d5c",
+        "entryId": "9cfd-1c32-585f-7d5c",
+        "name": "Character",
+        "primary": true
+       },
+       {
+        "id": "c619-2086-bbcf-69c9",
+        "name": "Fly",
+        "entryId": "c619-2086-bbcf-69c9",
+        "primary": false
+       },
+       {
+        "id": "b43e-b010-7d4a-3302",
+        "name": "Destroyer Cult",
+        "entryId": "b43e-b010-7d4a-3302",
+        "primary": false
+       },
+       {
+        "id": "cfb6-688d-2044-5011",
+        "name": "Lokhust Lord",
+        "entryId": "cfb6-688d-2044-5011",
+        "primary": false
+       },
+       {
+        "id": "1556-9b56-fba6-4370",
+        "name": "Leader",
+        "entryId": "1556-9b56-fba6-4370",
+        "primary": false
+       }
+      ],
+      "id": "376men",
+      "name": "Lokhust Lord",
+      "entryId": "c503-8a89-4788-6c55::8725-de36-7ef7-45f6",
+      "number": 1,
+      "type": "model",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "btct2xc",
+          "name": "Close combat weapon",
+          "entryId": "821d-665-499f-e895::d967-31ed-9604-3098",
+          "number": 5,
+          "type": "upgrade",
+          "from": "entry"
+         },
+         {
+          "id": "bt73rjy",
+          "name": "Gauss blaster",
+          "entryId": "821d-665-499f-e895::cc7c-74ca-3bb6-926f",
+          "entryGroupId": "821d-665-499f-e895::47a5-d7f9-8376-eb62",
+          "number": 5,
+          "type": "upgrade",
+          "from": "group",
+          "group": "Weapons"
+         }
+        ],
+        "id": "btoaghn",
+        "name": "Immortal",
+        "entryId": "821d-665-499f-e895::6c87-24f8-cd1c-c3c8",
+        "entryGroupId": "821d-665-499f-e895::a349-35a2-c7f8-90f7",
+        "number": 5,
+        "type": "model",
+        "from": "group",
+        "group": "5-10 Immortals"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 65
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "cf47-a0d7-7207-29dc",
+        "name": "Infantry",
+        "entryId": "cf47-a0d7-7207-29dc",
+        "primary": false
+       },
+       {
+        "id": "e338-111e-d0c6-b687",
+        "entryId": "e338-111e-d0c6-b687",
+        "name": "Battleline",
+        "primary": true
+       },
+       {
+        "id": "ed42-b203-25cf-a0dd",
+        "name": "Immortals",
+        "entryId": "ed42-b203-25cf-a0dd",
+        "primary": false
+       }
+      ],
+      "id": "bp3awz",
+      "name": "Immortals",
+      "entryId": "821d-665-499f-e895::f81-b23c-e183-39d7",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "xfh4gzk",
+          "name": "Close combat weapon",
+          "entryId": "5c25-2188-d5fe-ef0d::3918-80f8-a762-a77b::69d2-ffd6-3daf-b437",
+          "number": 10,
+          "type": "upgrade",
+          "from": "entry"
+         },
+         {
+          "id": "xfoyjk4",
+          "name": "Gauss flayer",
+          "entryId": "5c25-2188-d5fe-ef0d::abb0-d7fe-2195-4655",
+          "number": 10,
+          "type": "upgrade",
+          "from": "entry"
+         }
+        ],
+        "id": "xexsfpd",
+        "name": "Warrior w/ gauss flayer",
+        "entryId": "5c25-2188-d5fe-ef0d::2498-87b1-fec5-2973",
+        "entryGroupId": "5c25-2188-d5fe-ef0d::ea2d-fc31-6e16-fd70",
+        "number": 10,
+        "type": "model",
+        "from": "group",
+        "group": "10-20 Warriors"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 85
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "cf47-a0d7-7207-29dc",
+        "name": "Infantry",
+        "entryId": "cf47-a0d7-7207-29dc",
+        "primary": false
+       },
+       {
+        "id": "e338-111e-d0c6-b687",
+        "entryId": "e338-111e-d0c6-b687",
+        "name": "Battleline",
+        "primary": true
+       },
+       {
+        "id": "2fd7-338d-d680-5237",
+        "name": "Necron Warriors",
+        "entryId": "2fd7-338d-d680-5237",
+        "primary": false
+       }
+      ],
+      "id": "xasx0zj",
+      "name": "Necron Warriors",
+      "entryId": "5c25-2188-d5fe-ef0d::58e9-5212-f5a6-c12d",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "qyi44fd",
+          "name": "Flayer claws",
+          "entryId": "2365-c045-7cef-722d::81b-e6a8-24bb-1f63",
+          "number": 5,
+          "type": "upgrade",
+          "from": "entry"
+         }
+        ],
+        "id": "qyaiv1a",
+        "name": "Flayed One",
+        "entryId": "2365-c045-7cef-722d::253b-c889-500a-8500",
+        "entryGroupId": "2365-c045-7cef-722d::fd0c-c5d7-7152-2587",
+        "number": 5,
+        "type": "model",
+        "from": "group",
+        "group": "5-10 Flayed Ones"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 55
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "cf47-a0d7-7207-29dc",
+        "entryId": "cf47-a0d7-7207-29dc",
+        "name": "Infantry",
+        "primary": true
+       },
+       {
+        "id": "388d-6508-7135-c6a9",
+        "name": "Flayed Ones",
+        "entryId": "388d-6508-7135-c6a9",
+        "primary": false
+       }
+      ],
+      "id": "qtq5tj",
+      "name": "Flayed Ones",
+      "entryId": "2365-c045-7cef-722d::c219-a708-f5b0-f0e7",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "x36v05",
+          "name": "Ophydian hyperphase weapons",
+          "entryId": "2080-b768-3cd5-7665::379d-5b8f-fa70-f892",
+          "number": 6,
+          "type": "upgrade",
+          "from": "entry"
+         }
+        ],
+        "id": "x2tu8bn",
+        "name": "Ophydian Destroyer",
+        "entryId": "2080-b768-3cd5-7665::7e20-6261-2ed0-b1f",
+        "entryGroupId": "2080-b768-3cd5-7665::b93f-b828-8d2f-9d37",
+        "number": 6,
+        "type": "model",
+        "from": "group",
+        "group": "Unit Composition::3-6 Destroyers"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 150
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "cf47-a0d7-7207-29dc",
+        "entryId": "cf47-a0d7-7207-29dc",
+        "name": "Infantry",
+        "primary": true
+       },
+       {
+        "id": "b43e-b010-7d4a-3302",
+        "name": "Destroyer Cult",
+        "entryId": "b43e-b010-7d4a-3302",
+        "primary": false
+       },
+       {
+        "id": "b504-b280-b7f2-37e",
+        "name": "Ophydian Destroyers",
+        "entryId": "b504-b280-b7f2-37e",
+        "primary": false
+       }
+      ],
+      "id": "wx8zxbj",
+      "name": "Ophydian Destroyers",
+      "entryId": "2080-b768-3cd5-7665::c6db-9736-4d53-3ef6",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "zxf0l7y",
+          "name": "Skorpekh hyperphase weapons",
+          "entryId": "d353-6bfd-a702-7457::d53f-d496-111d-b6dd",
+          "number": 6,
+          "type": "upgrade",
+          "from": "entry"
+         }
+        ],
+        "id": "zw0qqza",
+        "name": "Skorpekh Destroyer",
+        "entryId": "d353-6bfd-a702-7457::ef69-b593-4685-18ce",
+        "entryGroupId": "d353-6bfd-a702-7457::29b-1d43-154e-bc79",
+        "number": 6,
+        "type": "model",
+        "from": "group",
+        "group": "Unit Composition::3-6 Destroyers"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 170
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "cf47-a0d7-7207-29dc",
+        "entryId": "cf47-a0d7-7207-29dc",
+        "name": "Infantry",
+        "primary": true
+       },
+       {
+        "id": "b43e-b010-7d4a-3302",
+        "name": "Destroyer Cult",
+        "entryId": "b43e-b010-7d4a-3302",
+        "primary": false
+       },
+       {
+        "id": "97f2-7658-2cd-8f4b",
+        "name": "Skorpekh Destroyers",
+        "entryId": "97f2-7658-2cd-8f4b",
+        "primary": false
+       }
+      ],
+      "id": "zsxrgxm",
+      "name": "Skorpekh Destroyers",
+      "entryId": "d353-6bfd-a702-7457::66e-26f2-7c38-e4d8",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "jncuz3u",
+          "name": "Close combat weapon",
+          "entryId": "d8f0-1727-fcdd-7ee9::bd84-b380-b9b8-abe0",
+          "number": 6,
+          "type": "upgrade",
+          "from": "entry"
+         },
+         {
+          "id": "jnurego",
+          "name": "Gauss cannon",
+          "entryId": "d8f0-1727-fcdd-7ee9::fd9a-c779-8317-26e4",
+          "number": 6,
+          "type": "upgrade",
+          "from": "entry"
+         }
+        ],
+        "id": "jnw8b6t",
+        "name": "Lokhust Destroyer",
+        "entryId": "d8f0-1727-fcdd-7ee9::368a-62a5-fa28-751b",
+        "entryGroupId": "d8f0-1727-fcdd-7ee9::e83a-dd5e-4847-53f5",
+        "number": 6,
+        "type": "model",
+        "from": "group",
+        "group": "1-6 Destroyers"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 190
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "14a0-40c9-2748-ae6e",
+        "entryId": "14a0-40c9-2748-ae6e",
+        "name": "Mounted",
+        "primary": true
+       },
+       {
+        "id": "c619-2086-bbcf-69c9",
+        "name": "Fly",
+        "entryId": "c619-2086-bbcf-69c9",
+        "primary": false
+       },
+       {
+        "id": "b43e-b010-7d4a-3302",
+        "name": "Destroyer Cult",
+        "entryId": "b43e-b010-7d4a-3302",
+        "primary": false
+       },
+       {
+        "id": "55de-834b-6ae-ed50",
+        "name": "Lokhust Destroyers",
+        "entryId": "55de-834b-6ae-ed50",
+        "primary": false
+       }
+      ],
+      "id": "jfg96er",
+      "name": "Lokhust Destroyers",
+      "entryId": "d8f0-1727-fcdd-7ee9::6f72-b8f7-fd8d-5c2c",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "2j1lj8",
+          "name": "Close combat weapon",
+          "entryId": "654f-6cb0-c27a-2e73::13f1-ee43-f166-dcc9::77d-65cf-d088-2296",
+          "number": 3,
+          "type": "upgrade",
+          "from": "entry"
+         },
+         {
+          "id": "2jqdohg",
+          "name": "Gauss destructor",
+          "entryId": "654f-6cb0-c27a-2e73::1210-f8dd-d2fd-6e6a",
+          "number": 3,
+          "type": "upgrade",
+          "from": "entry"
+         }
+        ],
+        "id": "2h16mmb",
+        "name": "Destroyer w/ gauss destructor",
+        "entryId": "654f-6cb0-c27a-2e73::a184-1eed-7423-2f21",
+        "entryGroupId": "654f-6cb0-c27a-2e73::5355-4513-4f12-f69e",
+        "number": 3,
+        "type": "model",
+        "from": "group",
+        "group": "1-3 Heavy Destroyers"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 165
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "14a0-40c9-2748-ae6e",
+        "entryId": "14a0-40c9-2748-ae6e",
+        "name": "Mounted",
+        "primary": true
+       },
+       {
+        "id": "c619-2086-bbcf-69c9",
+        "name": "Fly",
+        "entryId": "c619-2086-bbcf-69c9",
+        "primary": false
+       },
+       {
+        "id": "b43e-b010-7d4a-3302",
+        "name": "Destroyer Cult",
+        "entryId": "b43e-b010-7d4a-3302",
+        "primary": false
+       },
+       {
+        "id": "587d-d85b-8af-f640",
+        "name": "Lokhust Heavy Destroyers",
+        "entryId": "587d-d85b-8af-f640",
+        "primary": false
+       }
+      ],
+      "id": "g7xo9r",
+      "name": "Lokhust Heavy Destroyers",
+      "entryId": "654f-6cb0-c27a-2e73::d9ea-2965-24-d3a3",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     },
+     {
+      "selections": [
+       {
+        "selections": [
+         {
+          "id": "gg62rze",
+          "name": "Close combat weapon",
+          "entryId": "77cf-f4ac-7e36-6464::c6ea-6387-14b2-fc83",
+          "number": 3,
+          "type": "upgrade",
+          "from": "entry"
+         },
+         {
+          "id": "ggqx3zp",
+          "name": "Twin gauss blaster",
+          "entryId": "77cf-f4ac-7e36-6464::e1fb-c4ad-901f-1b1c",
+          "entryGroupId": "77cf-f4ac-7e36-6464::137-2929-5fb5-fb30",
+          "number": 3,
+          "type": "upgrade",
+          "from": "group",
+          "group": "Weapon"
+         }
+        ],
+        "id": "gfpqfr9",
+        "name": "Tomb Blade",
+        "entryId": "77cf-f4ac-7e36-6464::378d-63df-4975-9fff",
+        "entryGroupId": "77cf-f4ac-7e36-6464::5a77-c6d2-dcd9-449a",
+        "number": 3,
+        "type": "model",
+        "from": "group",
+        "group": "3-6 Tomb Blades"
+       }
+      ],
+      "costs": [
+       {
+        "name": "pts",
+        "typeId": "51b2-306e-1021-d207",
+        "value": 70
+       }
+      ],
+      "categories": [
+       {
+        "id": "ee0-cf31-4fb5-6b26",
+        "name": "Faction: Necrons",
+        "entryId": "ee0-cf31-4fb5-6b26",
+        "primary": false
+       },
+       {
+        "id": "14a0-40c9-2748-ae6e",
+        "entryId": "14a0-40c9-2748-ae6e",
+        "name": "Mounted",
+        "primary": true
+       },
+       {
+        "id": "c619-2086-bbcf-69c9",
+        "name": "Fly",
+        "entryId": "c619-2086-bbcf-69c9",
+        "primary": false
+       },
+       {
+        "id": "4af6-f666-3fa0-e3d",
+        "name": "Tomb Blades",
+        "entryId": "4af6-f666-3fa0-e3d",
+        "primary": false
+       }
+      ],
+      "id": "gau8y3k",
+      "name": "Tomb Blades",
+      "entryId": "77cf-f4ac-7e36-6464::77d-d442-a3-422c",
+      "number": 1,
+      "type": "unit",
+      "from": "entry"
+     }
+    ],
+    "categories": [
+     {
+      "name": "Uncategorized",
+      "id": "9rfs668",
+      "primary": false,
+      "entryId": "(No Category)"
+     },
+     {
+      "name": "Configuration",
+      "id": "71t73pm",
+      "primary": false,
+      "entryId": "4ac9-fd30-1e3d-b249"
+     },
+     {
+      "name": "Epic Hero",
+      "id": "6e52hzp",
+      "primary": false,
+      "entryId": "4f3a-f0f7-6647-348d"
+     },
+     {
+      "name": "Character",
+      "id": "6eb1quj",
+      "primary": false,
+      "entryId": "9cfd-1c32-585f-7d5c"
+     },
+     {
+      "name": "Battleline",
+      "id": "6eyzj3j",
+      "primary": false,
+      "entryId": "e338-111e-d0c6-b687"
+     },
+     {
+      "name": "Infantry",
+      "id": "6e56ifi",
+      "primary": false,
+      "entryId": "cf47-a0d7-7207-29dc"
+     },
+     {
+      "name": "Swarm",
+      "id": "9tkk5jl",
+      "primary": false,
+      "entryId": "b00b-5bae-444f-964e"
+     },
+     {
+      "name": "Mounted",
+      "id": "6etbplf",
+      "primary": false,
+      "entryId": "14a0-40c9-2748-ae6e"
+     },
+     {
+      "name": "Beast",
+      "id": "9ttxgch",
+      "primary": false,
+      "entryId": "4c3e-9310-a516-3590"
+     },
+     {
+      "name": "Monster",
+      "id": "9t1xvzb",
+      "primary": false,
+      "entryId": "9693-cf84-fe69-37a9"
+     },
+     {
+      "name": "Vehicle",
+      "id": "9tqg3lw",
+      "primary": false,
+      "entryId": "dbd4-63-af05-998"
+     },
+     {
+      "name": "Drone",
+      "id": "9tv27",
+      "primary": false,
+      "entryId": "2471-e2e0-3f55-d6cb"
+     },
+     {
+      "name": "Dedicated Transport",
+      "id": "9u98pni",
+      "primary": false,
+      "entryId": "ba07-411c-2832-1f79"
+     },
+     {
+      "name": "Fortification",
+      "id": "9u1w29",
+      "primary": false,
+      "entryId": "19d7-9c74-2140-5851"
+     },
+     {
+      "name": "Unit",
+      "id": "9um4g54",
+      "primary": false,
+      "entryId": "1160-70ae-a862-b1a8"
+     },
+     {
+      "name": "Allies: Adeptus Titanicus",
+      "id": "9uhv8j5",
+      "primary": false,
+      "entryId": "9988-6b5e-660e-d973"
+     },
+     {
+      "name": "Allies: Astra Militarum",
+      "id": "9u4rnwr",
+      "primary": false,
+      "entryId": "8247-35f6-ec2a-7caa"
+     },
+     {
+      "name": "Allies: Chaos Knights",
+      "id": "9u0ciln",
+      "primary": false,
+      "entryId": "8dd6-af11-abd3-55f1"
+     },
+     {
+      "name": "Allies: Deathwatch",
+      "id": "9v9i7t",
+      "primary": false,
+      "entryId": "8886-848f-a0f9-1e19"
+     },
+     {
+      "name": "Allies: Heretic Astartes",
+      "id": "9vhuypj",
+      "primary": false,
+      "entryId": "92e6-f82e-0a48-2276"
+     },
+     {
+      "name": "Allies: Imperial Agents",
+      "id": "9voyhah",
+      "primary": false,
+      "entryId": "742f-5727-1bc9-6da5"
+     },
+     {
+      "name": "Allies: Imperial Knights",
+      "id": "9vdsdex",
+      "primary": false,
+      "entryId": "5e03-9044-273d-e818"
+     },
+     {
+      "name": "Allies: Legiones Daemonica",
+      "id": "9v1sle",
+      "primary": false,
+      "entryId": "e1ea-71b9-f0ef-d788"
+     },
+     {
+      "name": "Allies: Titanicus Traitoris",
+      "id": "9wl0sxf",
+      "primary": false,
+      "entryId": "24fa-8caf-cd68-31fb"
+     },
+     {
+      "name": "Allies: Tyranids",
+      "id": "9wsv4is",
+      "primary": false,
+      "entryId": "747a-c6a9-6f4f-7f09"
+     },
+     {
+      "name": "Allies: Unaligned Forces",
+      "id": "9wn97fe",
+      "primary": false,
+      "entryId": "07d9-ab1c-cf28-0939"
+     },
+     {
+      "name": "Reference",
+      "id": "9wyxhza",
+      "primary": false,
+      "entryId": "eef1-be80-500a-edfc"
+     },
+     {
+      "name": "Illegal Units",
+      "id": "9wqzcs",
+      "primary": false,
+      "entryId": "(Illegal Units)"
+     }
+    ],
+    "id": "6wx64i",
+    "name": "Army Roster",
+    "entryId": "bb9d-299a-ed60-2d8a",
+    "catalogueId": "b654-a18a-ea1-3bf2",
+    "catalogueRevision": 34,
+    "catalogueName": "Xenos - Necrons"
+   }
+  ],
+  "id": "6m5me19",
+  "name": "Destroyer Cult",
+  "battleScribeVersion": 2.03,
+  "generatedBy": "https://newrecruit.eu",
+  "gameSystemId": "sys-352e-adc2-7639-d610",
+  "gameSystemName": "Warhammer 40,000 11th Edition",
+  "gameSystemRevision": 23,
+  "xmlns": "http://www.battlescribe.net/schema/rosterSchema"
+ }
+}

@@ -11,3 +11,6 @@ __pycache__/
 *.py[cod]
 .DS_Store
 .pytest_cache/
+
+# Real list exports for local testing; they can contain rules text, never commit them.
+samples/

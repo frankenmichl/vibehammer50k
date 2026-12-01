@@ -465,6 +465,66 @@ const STOCK_BADGES = {
 
 let lastGenerateParams = null;
 
+// --- New Recruit JSON: the one exchange format --------------------------------
+async function exportNewRecruit() {
+  if (!lastGeneratedRoster || !lastGenerateParams) return;
+  try {
+    const res = await fetch("/api/export/newrecruit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ faction_id: lastGenerateParams.faction_id, roster: lastGeneratedRoster })
+    });
+    if (!res.ok) {
+      alert("Export failed: " + ((await readJson(res)).detail || res.statusText));
+      return;
+    }
+    const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = match ? match[1] : "army-list.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (err) {
+    alert("Export failed: " + err.message);
+  }
+}
+
+document.getElementById("opponent-list-file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  const status = document.getElementById("opponent-list-status");
+  if (!file) return;
+  status.textContent = "Reading…";
+  try {
+    const res = await fetch("/api/import/newrecruit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: await file.text() })
+    });
+    const data = await readJson(res);
+    if (!res.ok) {
+      status.textContent = "⚠ " + (data.detail || res.statusText);
+      return;
+    }
+    const opp = document.getElementById("opponent-faction");
+    if (data.faction_id && [...opp.options].some(o => o.value === data.faction_id)) {
+      opp.value = data.faction_id;
+      rememberField("opponent-faction");
+    }
+    const notes = document.getElementById("opponent-notes");
+    notes.value = "Opponent's list:\n" + data.summary;
+    rememberField("opponent-notes");
+    status.textContent = `✓ ${data.name || "List"}: ${data.faction_id}, ${data.units.length} units, ${data.points} pts`
+      + (data.unresolved.length ? ` (not recognised: ${data.unresolved.join(", ")})` : "");
+  } catch (err) {
+    status.textContent = "⚠ " + err.message;
+  } finally {
+    e.target.value = "";  // allow loading the same file again
+  }
+});
+
 // --- Live progress while a list is built ------------------------------------
 // The server streams one JSON object per line; show what the model is doing so
 // a slow model and a hung one can be told apart.
@@ -732,6 +792,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">
           <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
+          ${(data.units || []).length ? `<button class="copy-btn" onclick="exportNewRecruit()" title="Download this list as a New Recruit JSON file">⬇ New Recruit</button>` : ""}
           ${(data.units || []).length ? `<button class="copy-btn" id="explain-btn" onclick="explainRoster()" title="Ask the model why this list works and where it is weak (one more model call)">🧠 Explain</button>` : ""}
         </div>
       </div>
