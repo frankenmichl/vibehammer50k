@@ -30,8 +30,7 @@ def test_idle_leader_still_there_is_a_warning(client, fake_ollama):
 
 def test_worse_second_answer_keeps_the_first(client, fake_ollama):
     worse = lonely_lord()
-    tech = next(u for u in worse["units"] if u["unit_id"] == "technomancer")
-    tech.pop("attached_to")  # now two idle leaders
+    worse["units"][0].pop("attached_to")  # the Overlord leaves his Warriors too: two idle leaders
     fake_ollama([lonely_lord(), worse])
     data = client.post("/api/generate", json=GENERATE).json()
     assert data["attempts"] == 1

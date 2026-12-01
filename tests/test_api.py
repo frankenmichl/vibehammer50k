@@ -152,9 +152,21 @@ def test_retry_feedback_is_concrete(client, fake_ollama):
     assert "WARLORD: set is_warlord on exactly one of: overlord." in feedback
 
 
+def test_app_fixes_an_illegal_attachment_itself(client, fake_ollama):
+    bad = valid_necrons()
+    bad["units"][5]["attached_to"] = "necron-warriors"       # Lokhust Lord cannot lead Warriors
+    requests = fake_ollama([bad])
+    data = client.post("/api/generate", json=GENERATE).json()
+    assert data["valid"] is True and len(requests) == 1
+    lord = data["units"][5]
+    assert lord["attached_to_name"] == "Lokhust Destroyers"
+    assert "Changed by the app: Lokhust Lord now leads Lokhust Destroyers." in data["warnings"]
+
+
 def test_retry_feedback_explains_leader_direction(client, fake_ollama):
     bad = valid_necrons()
     bad["units"][5]["attached_to"] = "necron-warriors"       # Lokhust Lord cannot lead Warriors
+    bad["units"][0]["is_warlord"] = False                    # ...and no Warlord: the app can't fix that
     requests = fake_ollama([bad, valid_necrons()])
     assert client.post("/api/generate", json=GENERATE).json()["valid"] is True
     feedback = requests[1]["messages"][-1]["content"]

@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from fastapi import HTTPException
 
-from autofill import autofill, drop_bad_enhancements, meta_ranking, meta_staples, only_short_on_points
+from autofill import autofill, meta_ranking, meta_staples, only_short_on_points
 from database import (
     fetch_detachments_for_faction,
     fetch_enhancements_for_faction,
@@ -13,12 +13,15 @@ from database import (
     fetch_units_for_faction,
 )
 from llm import LLMError, extract_json, make_chat
+from repair import fix_roster
 from inventory import describe_builds, load_inventory, models_for_loadout, unit_builds
 from meta import get_faction_meta
 
 MAX_ATTEMPTS = 4
 # A legal 2000-point answer is 3-7k characters; anything far longer is a runaway.
 MAX_ECHO_CHARS = 12000
+# The app trims lists at most this far over the limit itself (10% = 200 of 2000 pts).
+MAX_OVERSHOOT_FIX = 0.10
 # Let the code add the missing points once the model is at most this far short.
 AUTOFILL_MAX_GAP = 0.25
 INVENTORY_MODES = ("battle_ready", "built", "owned", "shopping")
@@ -828,13 +831,14 @@ async def generate_army_list(
 
     def repair(roster, errors, attempt, max_gap=None):
         """Make a nearly-legal roster legal without another LLM round trip:
-        drop enhancements that break it, then top up missing points."""
+        fix leaders, enhancements and small overshoots, then top up missing points."""
         dropped: list[str] = []
         if not only_short_on_points(errors):
-            fixed = drop_bad_enhancements(roster, validate)
+            fixed = fix_roster(roster, validate, unit_lookup, leader_map, max_over=int(points_limit * MAX_OVERSHOOT_FIX))
             if fixed is None:
                 return None
-            roster, dropped = fixed
+            roster, edits = fixed
+            dropped = [f"Changed by the app: {e}." for e in edits]
         ok, errors, warnings, result = validate(roster)
         if ok:
             result.update(attempts=attempt, valid=True, errors=[], warnings=dropped + warnings, autofill=[])

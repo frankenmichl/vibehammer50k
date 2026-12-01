@@ -26,48 +26,6 @@ def only_short_on_points(errors: list[str]) -> bool:
     return bool(errors) and all(e.startswith(UNDER_STRENGTH) for e in errors)
 
 
-def _has_enhancement(unit) -> bool:
-    if not isinstance(unit, dict):
-        return False
-    value = str(unit.get("enhancement") or "").strip().lower()
-    return value not in ("", "none", "null")
-
-
-def drop_bad_enhancements(roster: dict, validate: Validator) -> tuple[dict, list[str]] | None:
-    """Repair a roster whose only problems (besides points) come from enhancements.
-
-    If the roster is legal apart from a points shortfall once all enhancements
-    are removed, put them back one at a time and keep each one that does not
-    break the list. Returns (repaired roster, warnings) or None if enhancements
-    are not what makes the list illegal.
-    """
-    units = roster.get("units") if isinstance(roster, dict) else None
-    if not isinstance(units, list):
-        return None
-    holders = [i for i, u in enumerate(units) if _has_enhancement(u)]
-    if not holders:
-        return None
-
-    repaired = copy.deepcopy(roster)
-    for i in holders:
-        repaired["units"][i]["enhancement"] = None
-    ok, errors, _, _ = validate(repaired)
-    if not (ok or only_short_on_points(errors)):
-        return None
-
-    dropped = []
-    for i in holders:
-        trial = copy.deepcopy(repaired)
-        trial["units"][i]["enhancement"] = units[i]["enhancement"]
-        t_ok, t_errors, _, _ = validate(trial)
-        if t_ok or only_short_on_points(t_errors):
-            repaired = trial
-            continue
-        reason = next(e for e in t_errors if not e.startswith(UNDER_STRENGTH))
-        dropped.append(f"Removed enhancement '{units[i]['enhancement']}': {reason}")
-    return repaired, dropped
-
-
 def meta_ranking(meta: dict) -> list[str]:
     """Names of the faction's most-taken units, in rank order (#1 first)."""
     for line in meta.get("core_combos", []):
