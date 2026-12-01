@@ -465,6 +465,90 @@ const STOCK_BADGES = {
 
 let lastGenerateParams = null;
 
+// --- Live progress while a list is built ------------------------------------
+// The server streams one JSON object per line; show what the model is doing so
+// a slow model and a hung one can be told apart.
+const SILENCE_WARNING_SECS = 60;
+
+function describeProgress(e) {
+  const n = e.of ? ` of ${e.of}` : "";
+  switch (e.step) {
+    case "start":
+      return { log: `Prepared ${e.candidates} candidate units${e.core ? `, ${e.core} from your core ★` : ""}.` };
+    case "asking":
+      return { line: `Attempt ${e.attempt}${n} · waiting for the model…` };
+    case "writing":
+      return { line: `Attempt ${e.attempt}${n} · model writing… ${e.chars.toLocaleString()} characters`
+        + (e.thinking ? ` (thinking: ${e.thinking.toLocaleString()})` : "") };
+    case "invalid_json":
+      return { log: `Attempt ${e.attempt}: answer was not valid JSON (${e.chars.toLocaleString()} characters) → asking again.` };
+    case "checked":
+      return { log: e.valid
+        ? `Attempt ${e.attempt}: legal list, ${e.points} pts.`
+        : `Attempt ${e.attempt}: ${e.error_count} problem${e.error_count === 1 ? "" : "s"} — ${e.errors[0] || ""}` };
+    case "repaired":
+      return { log: `Attempt ${e.attempt}: fixed by the app${e.added ? ` (topped up ${e.added} unit${e.added === 1 ? "" : "s"})` : ""} → ${e.points} pts.` };
+    case "improve":
+      return { log: `Legal, but: ${e.issues.join(" ")} → one improvement round.` };
+    default:
+      return {};
+  }
+}
+
+async function readProgressStream(res, out) {
+  out.innerHTML = `
+    <div class="progress-box">
+      <div id="progress-line">Starting…</div>
+      <ul id="progress-log"></ul>
+    </div>`;
+  const lineEl = document.getElementById("progress-line");
+  const logEl = document.getElementById("progress-log");
+  const started = Date.now();
+  let lastEvent = Date.now();
+  let line = "Starting…";
+  const tick = () => {
+    const secs = Math.round((Date.now() - started) / 1000);
+    const silent = Math.round((Date.now() - lastEvent) / 1000);
+    lineEl.textContent = `${line} · ${secs} s`
+      + (silent >= SILENCE_WARNING_SECS ? ` · ⚠ nothing from the model for ${silent} s (loading the model, or stuck?)` : "");
+  };
+  const timer = setInterval(tick, 1000);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const text = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!text) continue;
+        const event = JSON.parse(text);
+        lastEvent = Date.now();
+        if (event.step === "result") return { result: event.result };
+        if (event.step === "error") {
+          return { error: typeof event.detail === "string" ? event.detail : JSON.stringify(event.detail) };
+        }
+        const shown = describeProgress(event);
+        if (shown.line) line = shown.line;
+        if (shown.log) {
+          const li = document.createElement("li");
+          li.textContent = shown.log;
+          logEl.appendChild(li);
+        }
+        tick();
+      }
+    }
+    return { error: "The connection closed before the list was finished." };
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 // A second, optional model call: why the finished list works and where it is weak.
 async function explainRoster() {
   if (!lastGeneratedRoster || !lastGenerateParams) return;
@@ -606,7 +690,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       faction_id: document.getElementById("builder-faction").value,
       opponent_faction: document.getElementById("opponent-faction").value,
     };
-    const res = await fetch("/api/generate", {
+    const res = await fetch("/api/generate/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -622,12 +706,18 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       })
     });
 
-    const data = await readJson(res);
-    if (!res.ok) {
-      const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+    if (!res.ok || !res.body) {
+      const err = await readJson(res);
+      const detail = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
       out.innerHTML = `<div class="warn-box"><strong>Error:</strong> ${esc(detail || "Unknown error")}</div>`;
       return;
     }
+    const streamed = await readProgressStream(res, out);
+    if (streamed.error) {
+      out.innerHTML = `<div class="warn-box"><strong>Error:</strong> ${esc(streamed.error)}</div>`;
+      return;
+    }
+    const data = streamed.result;
 
     lastGeneratedRoster = data;
     let html = `

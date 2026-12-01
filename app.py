@@ -1,7 +1,9 @@
+import asyncio
+import json
 from typing import Literal
 
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -171,6 +173,44 @@ async def api_generate(req: GenerateRequest):
         inventory_mode=req.inventory_mode,
         think=req.think,
     )
+
+
+@app.post("/api/generate/stream")
+async def api_generate_stream(req: GenerateRequest):
+    """Like /api/generate, but streams progress as NDJSON lines while the model
+    works ({"step": "writing", "chars": ...}), ending with {"step": "result",
+    "result": ...} or {"step": "error", "status": ..., "detail": ...}."""
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def run():
+        try:
+            result = await generate_army_list(
+                provider=req.provider, llm_url=req.ollama_url, model=req.model,
+                faction_id=req.faction_id, opponent_faction=req.opponent_faction,
+                opponent_notes=req.opponent_notes, points_limit=req.points_limit,
+                inventory_mode=req.inventory_mode, think=req.think, progress=queue.put_nowait,
+            )
+            queue.put_nowait({"step": "result", "result": result})
+        except HTTPException as e:
+            queue.put_nowait({"step": "error", "status": e.status_code, "detail": e.detail})
+        except DatabaseMissingError as e:
+            queue.put_nowait({"step": "error", "status": 503, "detail": str(e)})
+        except Exception as e:  # report instead of silently ending the stream
+            queue.put_nowait({"step": "error", "status": 500, "detail": f"{type(e).__name__}: {e}"})
+        finally:
+            queue.put_nowait(None)
+
+    task = asyncio.create_task(run())
+
+    async def lines():
+        try:
+            while (item := await queue.get()) is not None:
+                yield json.dumps(item) + "\n"
+        finally:
+            task.cancel()  # the browser went away: stop keeping the model busy
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 class ExplainRequest(BaseModel):

@@ -224,3 +224,28 @@ def test_prompt_has_the_build_checklist(client, fake_ollama):
     client.post("/api/generate", json=GENERATE)
     system = requests[0]["messages"][0]["content"]
     assert "HOW TO BUILD" in system and "anti-tank" in system
+
+
+def stream(client, payload):
+    import json
+    with client.stream("POST", "/api/generate/stream", json=payload) as r:
+        assert r.status_code == 200
+        return [json.loads(line) for line in r.iter_lines() if line]
+
+
+def test_stream_reports_progress_then_result(client, fake_ollama):
+    fake_ollama(["no json", valid_necrons()])
+    events = stream(client, GENERATE)
+    steps = [e["step"] for e in events]
+    assert steps[0] == "start" and steps[-1] == "result"
+    assert steps.count("asking") == 2 and "invalid_json" in steps and "checked" in steps
+    writing = [e for e in events if e["step"] == "writing"]
+    assert writing and writing[-1]["chars"] > 0
+    assert events[-1]["result"]["valid"] is True
+
+
+def test_stream_reports_errors(client, fake_ollama):
+    fake_ollama(['model "fake:1b" not found'], status_code=404)
+    events = stream(client, GENERATE)
+    assert events[-1]["step"] == "error" and events[-1]["status"] == 502
+    assert 'model "fake:1b" not found' in events[-1]["detail"]

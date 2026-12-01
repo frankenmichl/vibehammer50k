@@ -607,7 +607,15 @@ async def generate_army_list(
     points_limit: int,
     inventory_mode: str,
     think: bool = False,
+    progress=None,
 ) -> dict:
+    """Build a list. `progress`, if given, is called with small dicts describing
+    each step ({"step": "writing", "attempt": 2, "chars": 1840, ...}) so a UI can
+    show that the model is still working."""
+    def report(**event):
+        if progress:
+            progress(event)
+
     if inventory_mode not in INVENTORY_MODES:
         raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
 
@@ -846,16 +854,27 @@ async def generate_army_list(
     # A legal list that leaves out core units; kept while the model gets one more try.
     best_legal: dict | None = None
 
+    report(step="start", candidates=len(prompt_candidates), core=len(core_ids), of=MAX_ATTEMPTS)
     async with make_chat(provider, llm_url, model, think) as llm:
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            report(step="asking", attempt=attempt, of=MAX_ATTEMPTS)
+            last_report = [0, 0]  # chars written / thinking at the last report
+
+            def on_text(chars, thinking, attempt=attempt, last=last_report):
+                # Throttle: a report per ~150 new characters is plenty for a progress line.
+                if chars + thinking - sum(last) >= 150:
+                    last[:] = [chars, thinking]
+                    report(step="writing", attempt=attempt, of=MAX_ATTEMPTS, chars=chars, thinking=thinking)
+
             try:
-                content = await llm.chat(base_messages + history[-2:])
+                content = await llm.chat(base_messages + history[-2:], on_text=on_text if progress else None)
             except LLMError as e:
                 raise HTTPException(status_code=502, detail=str(e))
 
             try:
                 parsed = json.loads(extract_json(content))
             except json.JSONDecodeError:
+                report(step="invalid_json", attempt=attempt, chars=len(content))
                 # Don't echo a broken answer back: a runaway one (tens of thousands of
                 # characters, cut off mid-JSON) would only make the next attempt worse.
                 shown = content if len(content) <= MAX_ECHO_CHARS else (
@@ -876,6 +895,8 @@ async def generate_army_list(
             if priced_result["units"] or not last_result.get("units"):
                 last_errors, last_warnings, last_result, last_roster = errors, warnings, priced_result, parsed
 
+            report(step="checked", attempt=attempt, valid=is_valid, points=priced_result["total_points"],
+                   errors=errors[:3], error_count=len(errors))
             legal = None
             if is_valid:
                 priced_result.update(attempts=attempt, valid=True, errors=[], warnings=warnings, autofill=[])
@@ -883,6 +904,8 @@ async def generate_army_list(
             else:
                 fixed = repair(parsed, errors, attempt, max_gap=points_limit * AUTOFILL_MAX_GAP)
                 if fixed and fixed["valid"]:
+                    report(step="repaired", attempt=attempt, added=len(fixed.get("autofill") or []),
+                           points=fixed["total_points"])
                     legal = fixed
 
             if legal:
@@ -894,6 +917,7 @@ async def generate_army_list(
                     better = legal if best_legal is None or badness(legal) <= badness(best_legal) else best_legal
                     return finish(better)
                 # Legal but weak (core missing, idle leaders): give the model one more try.
+                report(step="improve", attempt=attempt, issues=issues)
                 best_legal = legal
                 history[:] = [{"role": "assistant", "content": content}]
                 history.append({"role": "user", "content": (

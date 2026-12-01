@@ -62,7 +62,7 @@ class OllamaChat:
     async def __aexit__(self, *exc):
         await self.client.aclose()
 
-    async def chat(self, messages: list[dict]) -> str:
+    async def chat(self, messages: list[dict], on_text=None) -> str:
         """Stream a chat completion and return the answer text (thinking is dropped)."""
         payload = {
             "model": self.model,
@@ -75,6 +75,7 @@ class OllamaChat:
             "stream": True,
         }
         parts: list[str] = []
+        written = thinking = 0
         try:
             async with self.client.stream("POST", self.url, json=payload) as res:
                 if res.status_code >= 400:
@@ -90,7 +91,12 @@ class OllamaChat:
                     chunk = json.loads(line)
                     if chunk.get("error"):
                         raise LLMError(chunk["error"])
-                    parts.append((chunk.get("message") or {}).get("content") or "")
+                    msg = chunk.get("message") or {}
+                    parts.append(msg.get("content") or "")
+                    if on_text:
+                        written += len(parts[-1])
+                        thinking += len(msg.get("thinking") or "")
+                        on_text(written, thinking)
         except (httpx.HTTPError, ValueError) as e:
             raise LLMError(f"Ollama request to {self.url} failed: {describe_error(e)}") from e
         except LLMError as e:
@@ -143,7 +149,7 @@ class ClaudeChat:
         if self.client is not None:
             await self.client.close()
 
-    async def chat(self, messages: list[dict]) -> str:
+    async def chat(self, messages: list[dict], on_text=None) -> str:
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
         turns = [m for m in messages if m["role"] != "system"]
         params = {
@@ -166,6 +172,11 @@ class ClaudeChat:
             else:
                 stream = self.client.messages.stream(**params)
             async with stream as s:
+                if on_text:
+                    written = 0
+                    async for text in s.text_stream:
+                        written += len(text)
+                        on_text(written, 0)
                 message = await s.get_final_message()
         except anthropic.AnthropicError as e:
             raise _anthropic_error(e) from e
@@ -205,9 +216,10 @@ class OpenAIChat:
     async def __aexit__(self, *exc):
         await self.client.aclose()
 
-    async def chat(self, messages: list[dict]) -> str:
+    async def chat(self, messages: list[dict], on_text=None) -> str:
         payload = {"model": self.model, "messages": messages, "stream": True}
         parts: list[str] = []
+        written = 0
         try:
             async with self.client.stream("POST", self.url, json=payload) as res:
                 if res.status_code >= 400:
@@ -229,6 +241,9 @@ class OpenAIChat:
                         raise LLMError(str(chunk["error"]))
                     for choice in chunk.get("choices") or []:
                         parts.append((choice.get("delta") or {}).get("content") or "")
+                        written += len(parts[-1])
+                    if on_text:
+                        on_text(written, 0)
         except (httpx.HTTPError, ValueError) as e:
             raise LLMError(f"Request to {self.url} failed: {describe_error(e)}") from e
         except LLMError as e:
