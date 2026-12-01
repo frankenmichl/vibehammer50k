@@ -1,4 +1,5 @@
 import json
+import re
 from functools import lru_cache
 
 from fastapi import HTTPException
@@ -33,6 +34,14 @@ IGNORED_RULE_CODES = {
 def _dataset():
     from wh40kdc import Dataset
     return Dataset.embedded()
+
+
+def enhancement_key(name: str) -> str:
+    """Match enhancement names loosely: models drop suffixes like "(Upgrade)"
+    and swap curly for straight apostrophes."""
+    key = name.lower().replace("\u2019", "'").replace("\u2018", "'")
+    key = re.sub(r"\s*\([^)]*\)\s*$", "", key)
+    return " ".join(key.split())
 
 
 def battle_size_for(points_limit: int) -> str:
@@ -194,7 +203,7 @@ def validate_and_price_roster(
     chosen_det_ids = {d["id"] for d in chosen_dets}
     enh_by_name: dict[str, list[dict]] = {}
     for e in enhancements:
-        enh_by_name.setdefault(e["name"].lower(), []).append(e)
+        enh_by_name.setdefault(enhancement_key(e["name"]), []).append(e)
 
     # --- Units ---------------------------------------------------------------
     raw_units = roster_json.get("units")
@@ -253,7 +262,7 @@ def validate_and_price_roster(
         enhancement = None
         enh_name = str(entry.get("enhancement") or "").strip()
         if enh_name and enh_name.lower() not in ("none", "null"):
-            candidates = enh_by_name.get(enh_name.lower(), [])
+            candidates = enh_by_name.get(enhancement_key(enh_name), [])
             matched = next((e for e in candidates if e["detachment_id"] in chosen_det_ids), None)
             if matched:
                 enhancement = matched

@@ -106,6 +106,29 @@ def test_enhancement_from_other_detachment(check):
     assert not ok and has_error(errors, "belongs to Cursed Legion")
 
 
+@pytest.mark.parametrize("name", ["Deepening Madness", "deepening madness (upgrade)", "Deepening  Madness"])
+def test_enhancement_name_matching_is_lenient(check, name):
+    """The data says "Deepening Madness (Upgrade)"; models drop the suffix."""
+    roster = valid_necrons()
+    roster["detachments"] = ["Skyshroud Spearhead"]
+    lord = next(u for u in roster["units"] if u["unit_id"] == "lokhust-lord")
+    lord["enhancement"] = name
+    _, errors, _, result = check(roster)
+    assert not has_error(errors, "Unknown enhancement"), errors
+    lord_out = next(u for u in result["units"] if u["unit_id"] == "lokhust-lord")
+    assert lord_out["enhancement"]["name"] == "Deepening Madness (Upgrade)"
+
+
+@pytest.mark.parametrize("a, b", [
+    ("Lord\u2019s Will", "lord's will"),
+    ("Deepening Madness (Upgrade)", "Deepening Madness"),
+    ("  Veil  of Darkness ", "veil of darkness"),
+])
+def test_enhancement_key(a, b):
+    from list_builder import enhancement_key
+    assert enhancement_key(a) == enhancement_key(b)
+
+
 def test_unknown_enhancement(check):
     roster = valid_necrons()
     roster["units"][0]["enhancement"] = "Sword of Plot Armour"
