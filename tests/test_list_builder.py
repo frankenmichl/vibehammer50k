@@ -325,3 +325,29 @@ def test_enhancement_keyword_mismatch_is_readable(check):
     assert ("'Lokhust Lord' can't take the enhancement 'Destroyer Ankh': "
             "only Catacomb Command Barge or Overlord can take it.") in errors
     assert not any("keyword group" in e for e in errors)
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("lokhust-lord", "lokhust-lord"),
+    ("lokust-lord", "lokhust-lord"),            # seen live, repeated over all retries
+    ("Lokhust Lord", "lokhust-lord"),           # a name instead of the id
+    ("canoptek_wraiths", "canoptek-wraiths"),
+    ("necron-warrior", "necron-warriors"),
+    ("destroyer-lord", None),                   # not a near miss of anything
+    ("sword-of-plot-armour", None),
+])
+def test_resolve_unit_id(necrons, raw, expected):
+    from list_builder import resolve_unit_id
+    assert resolve_unit_id(raw, necrons["units"]) == expected
+
+
+def test_misspelled_ids_are_corrected_in_rosters(check):
+    roster = valid_necrons()
+    for u in roster["units"]:
+        if u["unit_id"] == "lokhust-lord":
+            u["unit_id"] = "lokust-lord"
+            u["attached_to"] = "lokust-destroyers"
+    ok, errors, _, result = check(roster)
+    assert ok, errors
+    lord = next(u for u in result["units"] if u["unit_id"] == "lokhust-lord")
+    assert lord["attached_to_name"] == "Lokhust Destroyers"

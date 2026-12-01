@@ -1,3 +1,4 @@
+import difflib
 import json
 import re
 from functools import lru_cache
@@ -44,6 +45,28 @@ def enhancement_key(name: str) -> str:
     key = name.lower().replace("\u2019", "'").replace("\u2018", "'")
     key = re.sub(r"\s*\([^)]*\)\s*$", "", key)
     return " ".join(key.split())
+
+
+def resolve_unit_id(raw: str, unit_lookup: dict) -> str | None:
+    """Map a model's unit reference to a candidate id: exact id, a unit name
+    instead of the id, or a near-miss spelling ("lokust-lord" -> "lokhust-lord").
+    Distinct units stay distinct: "poxwalkers-typhus" is not "poxwalkers"."""
+    raw = str(raw or "").strip()
+    if raw in unit_lookup:
+        return raw
+    key = re.sub(r"[\s_]+", "-", raw.lower())
+    if key in unit_lookup:
+        return key
+    by_name = {re.sub(r"[\s_]+", "-", u["name"].lower()): uid for uid, u in unit_lookup.items()}
+    if key in by_name:
+        return by_name[key]
+    close = difflib.get_close_matches(key, list(unit_lookup), n=2, cutoff=0.88)
+    # Only accept an unambiguous near miss.
+    if len(close) == 1 or (len(close) == 2 and
+                           difflib.SequenceMatcher(None, key, close[0]).ratio()
+                           - difflib.SequenceMatcher(None, key, close[1]).ratio() > 0.05):
+        return close[0]
+    return None
 
 
 def battle_size_for(points_limit: int) -> str:
@@ -232,9 +255,10 @@ def validate_and_price_roster(
         if not isinstance(entry, dict):
             errors.append(f"Each unit must be a JSON object, got: {json.dumps(entry)[:80]}")
             continue
-        u_id = str(entry.get("unit_id", "")).strip()
-        if u_id not in unit_lookup:
-            errors.append(f"Unknown unit_id '{u_id}'. Use exact IDs from the candidate list.")
+        raw_id = str(entry.get("unit_id", "")).strip()
+        u_id = resolve_unit_id(raw_id, unit_lookup)
+        if u_id is None:
+            errors.append(f"Unknown unit_id '{raw_id}'. Use exact IDs from the candidate list.")
             continue
 
         db_unit = unit_lookup[u_id]
@@ -302,6 +326,7 @@ def validate_and_price_roster(
         if attached_to and attached_to.lower() in ("none", "null"):
             attached_to = None
         if attached_to:
+            attached_to = resolve_unit_id(attached_to, unit_lookup) or attached_to
             pending_attachments.append((len(priced_units), attached_to))
         priced_units.append({
             "unit_id": u_id,
