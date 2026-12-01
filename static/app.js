@@ -224,6 +224,22 @@ async function loadUnits(factionId) {
   render();
 }
 
+// The three counts are separate groups of models (painted / built but
+// unpainted / still on the sprue). "+" on a later stage promotes a model from
+// the stage before it, and only adds a new model when there is none to promote.
+// "-" removes a model from that group.
+const PROMOTE_FROM = { battle_ready: ["built", "owned"], built: ["owned"], owned: [] };
+
+function stepCount(u, field, delta) {
+  if (delta > 0) {
+    const source = PROMOTE_FROM[field].find(f => u[f] > 0);
+    if (source) u[source] -= 1;
+    u[field] += 1;
+  } else {
+    u[field] = Math.max(0, u[field] - 1);
+  }
+}
+
 function updateStats() {
   let total = 0, ready = 0, built = 0, owned = 0;
   allUnits.forEach(u => {
@@ -383,23 +399,23 @@ function render() {
           <span class="counter-label lbl-ready">Battle Ready</span>
           <div class="btn-row">
             <button class="step-btn" data-field="battle_ready" data-delta="-1">-</button>
-            <span class="count-val">${u.battle_ready}</span>
-            <button class="step-btn" data-field="battle_ready" data-delta="1">+</button>
+            <span class="count-val" data-field="battle_ready">${u.battle_ready}</span>
+            <button class="step-btn" data-field="battle_ready" data-delta="1" title="One more painted model (taken from Built, else from the sprue)">+</button>
           </div>
         </div>
         <div class="counter-group">
           <span class="counter-label lbl-built">Built</span>
           <div class="btn-row">
             <button class="step-btn" data-field="built" data-delta="-1">-</button>
-            <span class="count-val">${u.built}</span>
-            <button class="step-btn" data-field="built" data-delta="1">+</button>
+            <span class="count-val" data-field="built">${u.built}</span>
+            <button class="step-btn" data-field="built" data-delta="1" title="One more built model (taken from the sprue if there is one)">+</button>
           </div>
         </div>
         <div class="counter-group">
-          <span class="counter-label lbl-owned">Owned</span>
+          <span class="counter-label lbl-owned">On Sprue</span>
           <div class="btn-row">
             <button class="step-btn" data-field="owned" data-delta="-1">-</button>
-            <span class="count-val">${u.owned}</span>
+            <span class="count-val" data-field="owned">${u.owned}</span>
             <button class="step-btn" data-field="owned" data-delta="1">+</button>
           </div>
         </div>
@@ -408,10 +424,8 @@ function render() {
 
     card.querySelectorAll("button[data-field]").forEach(btn => {
       btn.addEventListener("click", () => {
-        const field = btn.dataset.field;
-        const delta = parseInt(btn.dataset.delta, 10);
-        u[field] = Math.max(0, u[field] + delta);
-        btn.parentElement.querySelector(".count-val").textContent = u[field];
+        stepCount(u, btn.dataset.field, parseInt(btn.dataset.delta, 10));
+        card.querySelectorAll(".count-val[data-field]").forEach(el => { el.textContent = u[el.dataset.field]; });
         saveUnit(u);
       });
     });
