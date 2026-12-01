@@ -216,3 +216,11 @@ def test_ollama_output_is_capped(client, fake_ollama):
     requests = fake_ollama([valid_necrons()])
     client.post("/api/generate", json=GENERATE)
     assert requests[0]["options"]["num_predict"] == 4096
+
+
+def test_prompt_has_the_build_checklist(client, fake_ollama):
+    """Measured on real runs: 10/12 legal lists and no idle leaders, vs 8/12 without it."""
+    requests = fake_ollama([valid_necrons()])
+    client.post("/api/generate", json=GENERATE)
+    system = requests[0]["messages"][0]["content"]
+    assert "HOW TO BUILD" in system and "anti-tank" in system

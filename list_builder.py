@@ -559,6 +559,12 @@ Battle size: {battle_size}. Points limit: {points_limit} pts (aim for {int(point
 DETACHMENTS (pick one or more whose Detachment Points total at most {detachment_budget(battle_size)} DP; combined detachments should share a Force Disposition):
 {chr(10).join(det_lines) or '- (none available)'}
 
+HOW TO BUILD (in this order):
+a. Start from the player's core (if any), then the proven meta units.
+b. Check the list covers every job: anti-tank, anti-infantry, objective holders, action/scoring units, screening; fill gaps first.
+c. Every Leader leads a unit it can lead. Avoid a second copy of a support unit unless the list needs that job twice.
+d. Spend the remaining points on upgrades (bigger squads, enhancements) before cheap filler.
+
 STRICT RULES:
 1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts.
 2. Give every unit a weapon `loadout`. If a unit lists "Builds", only that many models can carry each glued loadout (magnetized models can carry anything).
