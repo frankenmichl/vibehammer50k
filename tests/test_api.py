@@ -72,7 +72,7 @@ def test_generate_retries_until_valid(client, fake_ollama):
     assert data["total_points"] == VALID_NECRONS_POINTS
     assert data["errors"] == []
     assert len(requests) == 3
-    assert requests[1]["messages"][-1]["content"] == "Invalid JSON. Respond strictly with raw JSON."
+    assert requests[1]["messages"][-1]["content"].startswith("That was not valid JSON")
     feedback = requests[2]["messages"][-1]["content"]
     assert "Invalid squad size for 'Necron Warriors'" in feedback
     assert "between 1920 and 2000 pts" in feedback
@@ -189,3 +189,30 @@ def test_chapter_locked_units_are_not_offered(client, fake_ollama):
 
     calgar = next(u for u in client.get("/api/units/adeptus-astartes").json() if u["unit_id"] == "marneus-calgar")
     assert calgar["restricted_to"] == "Ultramarines"
+
+
+def test_runaway_answer_is_not_echoed_back(client, fake_ollama):
+    """Seen live: a 41k-character answer cut off mid-JSON was appended to every
+    retry until the conversation overflowed the model's context."""
+    runaway = '{"detachments": ["Awakened Dynasty"], "units": [' + '{"unit_id": "necron-warriors", "models": 10},' * 1500
+    requests = fake_ollama([runaway, valid_necrons()])
+    data = client.post("/api/generate", json=GENERATE).json()
+    assert data["valid"] is True
+    second = requests[1]["messages"]
+    assert len(second) == 4  # system, user, placeholder for the broken answer, feedback
+    assert second[2]["content"].startswith("[") and "omitted" in second[2]["content"]
+    assert "probably cut off" in second[3]["content"]
+    assert sum(len(m["content"]) for m in second) < 60000
+
+
+def test_only_the_latest_attempt_is_sent_back(client, fake_ollama):
+    requests = fake_ollama(["no json 1", "no json 2", "no json 3", valid_necrons()])
+    client.post("/api/generate", json=GENERATE)
+    assert [len(r["messages"]) for r in requests] == [2, 4, 4, 4]
+    assert requests[3]["messages"][2]["content"] == "no json 3"
+
+
+def test_ollama_output_is_capped(client, fake_ollama):
+    requests = fake_ollama([valid_necrons()])
+    client.post("/api/generate", json=GENERATE)
+    assert requests[0]["options"]["num_predict"] == 4096

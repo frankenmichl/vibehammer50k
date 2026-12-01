@@ -16,6 +16,8 @@ from inventory import describe_builds, load_inventory, models_for_loadout, unit_
 from meta import get_faction_meta
 
 MAX_ATTEMPTS = 4
+# A legal 2000-point answer is 3-7k characters; anything far longer is a runaway.
+MAX_ECHO_CHARS = 12000
 # Let the code add the missing points once the model is at most this far short.
 AUTOFILL_MAX_GAP = 0.25
 INVENTORY_MODES = ("battle_ready", "built", "owned", "shopping")
@@ -671,10 +673,14 @@ async def generate_army_list(
         prompt_candidates, detachments, enhancements, meta,
         core_names=[f"{unit_lookup[c]['name']} ({c})" for c in core_ids],
     )
-    messages = [
+    base_messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
+    # Only the latest answer and its feedback are sent back: older attempts add
+    # nothing, and a long conversation can overflow a local model's context,
+    # which then silently drops the system prompt with all the rules.
+    history: list[dict] = []
 
     def validate(roster):
         return validate_and_price_roster(
@@ -812,15 +818,26 @@ async def generate_army_list(
     async with make_chat(provider, llm_url, model, think) as llm:
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                content = await llm.chat(messages)
+                content = await llm.chat(base_messages + history[-2:])
             except LLMError as e:
                 raise HTTPException(status_code=502, detail=str(e))
 
             try:
                 parsed = json.loads(extract_json(content))
             except json.JSONDecodeError:
-                messages.append({"role": "assistant", "content": content})
-                messages.append({"role": "user", "content": "Invalid JSON. Respond strictly with raw JSON."})
+                # Don't echo a broken answer back: a runaway one (tens of thousands of
+                # characters, cut off mid-JSON) would only make the next attempt worse.
+                shown = content if len(content) <= MAX_ECHO_CHARS else (
+                    f"[{len(content)} characters of invalid JSON omitted]")
+                history[:] = [
+                    {"role": "assistant", "content": shown},
+                    {"role": "user", "content": (
+                        f"That was not valid JSON ({len(content)} characters"
+                        + (", probably cut off" if len(content) > MAX_ECHO_CHARS else "") + "). "
+                        "Respond again with ONLY the JSON roster, kept compact: short strategy and role "
+                        "texts, each unit once with its model count."
+                    )},
+                ]
                 continue
 
             is_valid, errors, warnings, priced_result = validate(parsed)
@@ -847,15 +864,17 @@ async def generate_army_list(
                     return finish(better)
                 # Legal but weak (core missing, idle leaders): give the model one more try.
                 best_legal = legal
-                messages.append({"role": "assistant", "content": content})
-                messages.append({"role": "user", "content": (
+                history[:] = [{"role": "assistant", "content": content}]
+                history.append({"role": "user", "content": (
                     "The list is legal, but improve it:\n- " + "\n- ".join(issues)
                     + "\nKeep every rule and the points window. Respond with the full JSON roster."
                 )})
                 continue
 
-            messages.append({"role": "assistant", "content": content})
-            messages.append({"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup)})
+            history[:] = [
+                {"role": "assistant", "content": content},
+                {"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup)},
+            ]
 
     if best_legal is not None:
         return finish(best_legal)

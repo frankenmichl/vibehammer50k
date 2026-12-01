@@ -69,7 +69,9 @@ class OllamaChat:
             "messages": messages,
             "format": "json",
             "think": self.think,
-            "options": {"temperature": 0.3, "num_ctx": 24576},
+            # num_predict stops a runaway answer (seen: 41k characters looping over
+            # units) after a few minutes; a full list needs well under 2k tokens.
+            "options": {"temperature": 0.3, "num_ctx": 24576, "num_predict": 4096},
             "stream": True,
         }
         parts: list[str] = []

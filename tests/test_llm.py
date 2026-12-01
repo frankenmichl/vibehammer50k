@@ -30,7 +30,7 @@ def test_openai_compatible_generate(client, fake_ollama, monkeypatch):
     assert data["valid"] is True and data["attempts"] == 2
     assert requests[0]["model"] == "gpt-fake" and requests[0]["stream"] is True
     assert requests[0]["messages"][0]["role"] == "system"
-    assert requests[1]["messages"][-1]["content"].startswith("Invalid JSON")
+    assert requests[1]["messages"][-1]["content"].startswith("That was not valid JSON")
 
 
 def test_openai_compatible_error(client, fake_ollama):
