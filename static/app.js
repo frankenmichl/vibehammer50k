@@ -460,9 +460,59 @@ function copyRosterText() {
     const auto = u.auto ? " [auto]" : "";
     lines.push(`${u.models}x ${u.name}${wl}${enh}${lead}${gear} (${u.points} pts)${auto}`);
   });
-  navigator.clipboard.writeText(lines.join("\n"))
-    .then(() => alert("Army list copied to clipboard!"))
-    .catch(err => alert("Could not copy: " + err));
+  copyText(lines.join("\n")).then(ok => {
+    if (ok) alert("Army list copied to clipboard!");
+    else showCopyFallback(lines.join("\n"));
+  });
+}
+
+// navigator.clipboard only exists on HTTPS or localhost; the app is usually
+// served over plain HTTP on the LAN, so fall back to the old execCommand route.
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // fall through to the legacy route
+    }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  // Off-screen but still selectable; 16px avoids iOS zooming in on focus.
+  ta.style.cssText = "position:fixed; top:0; left:-9999px; font-size:16px;";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length); // iOS Safari ignores select()
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  ta.remove();
+  return ok;
+}
+
+// Last resort: show the text selected so it can be copied by hand.
+function showCopyFallback(text) {
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed; inset:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px;";
+  overlay.innerHTML = `
+    <div class="panel-box" style="width:min(640px, 100%);">
+      <p style="margin-top:0;">Copying is blocked here. The list is selected below: copy it with Ctrl+C / ⌘C or long-press → Copy.</p>
+      <textarea readonly style="width:100%; height:50vh; font-size:16px; box-sizing:border-box;"></textarea>
+      <button class="copy-btn" style="margin-top:8px;">Close</button>
+    </div>`;
+  const ta = overlay.querySelector("textarea");
+  ta.value = text;
+  overlay.querySelector("button").addEventListener("click", () => overlay.remove());
+  overlay.addEventListener("click", e => { if (e.target === overlay) overlay.remove(); });
+  document.body.appendChild(overlay);
+  ta.focus();
+  ta.select();
 }
 
 document.getElementById("save-meta-btn").addEventListener("click", async () => {
