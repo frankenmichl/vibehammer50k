@@ -136,7 +136,14 @@ def _rule_violations(
             continue
         idx = v.get("unitIndex")
         prefix = f"'{units[idx]['name']}': " if isinstance(idx, int) and 0 <= idx < len(units) else ""
-        msg = f"{prefix}{v.get('message', v.get('code'))} [{v.get('code')}]"
+        unit = units[idx] if isinstance(idx, int) and 0 <= idx < len(units) else None
+        enh = (unit or {}).get("enhancement") or {}
+        if v.get("code") == "enhancement-keyword-mismatch" and enh:
+            # The engine's message only has ids; say who may take it instead.
+            who = f": only {enh['restrictions']} can take it" if enh.get("restrictions") else ""
+            msg = f"'{unit['name']}' can't take the enhancement '{enh['name']}'{who}."
+        else:
+            msg = f"{prefix}{v.get('message', v.get('code'))} [{v.get('code')}]"
         (errors if v.get("severity") == "error" else warnings).append(msg)
     return errors, warnings
 
@@ -303,7 +310,8 @@ def validate_and_price_roster(
             "loadout": loadout,
             "role": str(entry.get("role") or ""),
             "enhancement": (
-                {"id": enhancement["id"], "name": enhancement["name"], "points": enhancement["points"]}
+                {"id": enhancement["id"], "name": enhancement["name"], "points": enhancement["points"],
+                 "restrictions": enhancement.get("restrictions", "")}
                 if enhancement else None
             ),
             "attached_to": None,

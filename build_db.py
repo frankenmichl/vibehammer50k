@@ -113,6 +113,25 @@ def describe_ability(ability) -> str:
         return str(ability.raw.get("community_notes", "")) if hasattr(ability, "raw") else ""
 
 
+def enhancement_restrictions(enh: dict, unit_names: dict) -> str:
+    """Who may take an enhancement, as readable text ("" = any eligible character).
+
+    Mirrors wh40kdc's meets_enhancement_groups: the bearer needs every keyword
+    of one keyword group (the flat keyword_restrictions count as one group),
+    or must be one of the listed datasheets.
+    """
+    groups = enh.get("keyword_restriction_groups")
+    if groups is None:
+        flat = enh.get("keyword_restrictions")
+        groups = [flat] if flat else []
+    options = [" + ".join(fmt_keyword(k) for k in group) for group in groups if group]
+    for d in enh.get("datasheet_restriction_groups") or []:
+        name = unit_names.get(d.get("unit_id"), d.get("unit_id") or "?")
+        keywords = d.get("keywords") or []
+        options.append(name + (" with " + " + ".join(fmt_keyword(k) for k in keywords) if keywords else ""))
+    return " or ".join(dict.fromkeys(options))
+
+
 def warlord_flags(ds, unit) -> tuple[bool, bool]:
     """(can be Warlord, is a Supreme Commander) from the per-model composition
     flags, mirroring wh40kdc.data.roster_warlord. Detachments that grant a
@@ -221,6 +240,7 @@ def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
     # faction through the detachment that lists them (chapter detachments such as
     # Gladius exist once per chapter).
     enh_by_id = {e["id"]: e for e in ds.enhancements}
+    unit_names = {u.id: u.name for u in ds.units}
     det_count = enh_count = 0
     for det in ds.detachments:
         f_id = det["faction_id"]
@@ -252,7 +272,7 @@ def build_sqlite_from_40kdc(db_path=DB_PATH) -> None:
                     det["name"],
                     enh["name"],
                     int(enh.get("cost") or 0),
-                    ", ".join(enh.get("keyword_restrictions") or []),
+                    enhancement_restrictions(enh, unit_names),
                     describe_ability(ability),
                 ),
             )

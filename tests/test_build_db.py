@@ -122,3 +122,26 @@ def test_chapter_locked_units_are_flagged():
     assert units["deathwatch-terminator-squad"]["restricted_to"] == "Deathwatch"
     assert units["intercessor-squad"]["restricted_to"] == ""
     assert all(u["restricted_to"] == "" for u in fetch_units_for_faction("necrons"))
+
+
+def test_enhancement_restrictions_cover_all_forms():
+    from build_db import enhancement_restrictions
+    names = {"captain": "Captain"}
+    assert enhancement_restrictions({"keyword_restrictions": ["Destroyer Cult", "Mounted"]}, names) == "Destroyer Cult + Mounted"
+    assert enhancement_restrictions(
+        {"keyword_restriction_groups": [["Catacomb Command Barge"], ["Overlord"]]}, names
+    ) == "Catacomb Command Barge or Overlord"
+    assert enhancement_restrictions(
+        {"keyword_restrictions": ["Captain"], "datasheet_restriction_groups": [{"unit_id": "captain"}]}, names
+    ) == "Captain"
+    assert enhancement_restrictions({"datasheet_restriction_groups": [{"unit_id": "captain", "keywords": ["Gravis"]}]},
+                                    names) == "Captain with Gravis"
+    assert enhancement_restrictions({"keyword_restrictions": []}, names) == ""
+
+
+def test_destroyer_ankh_restriction_reaches_the_db():
+    import sqlite3
+    import database
+    row = sqlite3.connect(database.DB_PATH).execute(
+        "SELECT restrictions FROM enhancements WHERE name = 'Destroyer Ankh'").fetchone()
+    assert row == ("Catacomb Command Barge or Overlord",)

@@ -64,9 +64,7 @@ def drop_bad_enhancements(roster: dict, validate: Validator) -> tuple[dict, list
             repaired = trial
             continue
         reason = next(e for e in t_errors if not e.startswith(UNDER_STRENGTH))
-        dropped.append(
-            f"Removed enhancement '{units[i]['enhancement']}' from {units[i].get('unit_id')}: {reason}"
-        )
+        dropped.append(f"Removed enhancement '{units[i]['enhancement']}': {reason}")
     return repaired, dropped
 
 

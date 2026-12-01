@@ -311,3 +311,17 @@ def test_without_leader_map_reversed_attachment_is_an_error(check):
     roster["units"][4]["attached_to"] = "lokhust-lord"
     ok, errors, _, _ = check(roster)
     assert not ok
+
+
+def test_enhancement_keyword_mismatch_is_readable(check):
+    """The real case: Destroyer Ankh is for Overlords / Command Barges only."""
+    roster = valid_necrons()
+    roster["detachments"] = ["Cursed Legion"]
+    roster["units"][0]["enhancement"] = None  # Enaegic Dermal Bond is Awakened Dynasty
+    lord = next(u for u in roster["units"] if u["unit_id"] == "lokhust-lord")
+    lord["enhancement"] = "Destroyer Ankh"
+    ok, errors, _, _ = check(roster)
+    assert not ok
+    assert ("'Lokhust Lord' can't take the enhancement 'Destroyer Ankh': "
+            "only Catacomb Command Barge or Overlord can take it.") in errors
+    assert not any("keyword group" in e for e in errors)
