@@ -691,12 +691,45 @@ async def generate_army_list(
         present = {u["unit_id"] for u in result.get("units", [])}
         return [c for c in core_ids if c not in present]
 
+    def idle_leaders(result):
+        """Leaders that lead nobody although a unit they could lead is in the
+        list without a leader, e.g. a lone Lokhust Lord next to his Destroyers."""
+        units = result.get("units", [])
+        present = {u["unit_id"] for u in units}
+        led = {u["attached_to"] for u in units if u.get("attached_to")}
+        idle = []
+        for u in units:
+            if u.get("attached_to"):
+                continue
+            options = [b for b in leader_map.get(u["unit_id"], []) if b in present and b not in led]
+            if options:
+                idle.append((u["name"], [unit_lookup[b]["name"] for b in options if b in unit_lookup]))
+        return idle
+
+    def shortcomings(result):
+        """What makes a legal list worse than it should be, as model feedback."""
+        issues = []
+        missing = missing_core(result)
+        if missing:
+            names = ", ".join(f"{unit_lookup[c]['name']} ({c})" for c in missing)
+            issues.append(f"It leaves out the player's core units: {names}. Include ALL of them "
+                          "(drop or shrink other units to make room).")
+        for leader, options in idle_leaders(result):
+            issues.append(f"{leader} leads no unit, although {' / '.join(options)} is in the list without "
+                          "a leader. Attach it (set attached_to on the leader), or replace it with something useful.")
+        return issues
+
+    def badness(result):
+        return 10 * len(missing_core(result)) + len(idle_leaders(result))
+
     def finish(result):
-        """Mark core units and warn about starred units the list does not contain."""
+        """Mark core units and warn about what the list still lacks."""
         for u in result.get("units", []):
             u["core"] = u["unit_id"] in core_ids
         notes = [f"Core unit {unit_lookup[c]['name']} is not in the list." for c in missing_core(result)]
         notes += [f"Core unit {n} can't be used in '{inventory_mode}' mode: not enough models." for n in core_unavailable]
+        notes += [f"{leader} leads no unit, but could lead {' / '.join(options)}."
+                  for leader, options in idle_leaders(result)]
         result["warnings"] = notes + list(result.get("warnings") or [])
         return result
 
@@ -765,17 +798,19 @@ async def generate_army_list(
                     legal = fixed
 
             if legal:
-                missing = missing_core(legal)
-                if not missing or best_legal is not None or attempt == MAX_ATTEMPTS:
+                issues = shortcomings(legal)
+                if not issues:
                     return finish(legal)
-                # Legal, but without some starred units: give the model one more try.
+                if best_legal is not None or attempt == MAX_ATTEMPTS:
+                    # The improvement round is used up: keep whichever legal list is better.
+                    better = legal if best_legal is None or badness(legal) <= badness(best_legal) else best_legal
+                    return finish(better)
+                # Legal but weak (core missing, idle leaders): give the model one more try.
                 best_legal = legal
-                names = ", ".join(f"{unit_lookup[c]['name']} ({c})" for c in missing)
                 messages.append({"role": "assistant", "content": content})
                 messages.append({"role": "user", "content": (
-                    f"The list is legal, but it leaves out the player's core units: {names}. "
-                    "Rebuild it so it includes ALL core units (drop or shrink other units to make room), "
-                    "keeping every rule and the points window. Respond with the full JSON roster."
+                    "The list is legal, but improve it:\n- " + "\n- ".join(issues)
+                    + "\nKeep every rule and the points window. Respond with the full JSON roster."
                 )})
                 continue
 
