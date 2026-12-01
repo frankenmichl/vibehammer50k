@@ -1,7 +1,7 @@
 """Code-side topping up of rosters that are only short on points."""
 import pytest
 
-from autofill import autofill, meta_staples, only_short_on_points
+from autofill import autofill, drop_bad_enhancements, meta_staples, only_short_on_points
 from database import fetch_detachments_for_faction, fetch_enhancements_for_faction, fetch_units_for_faction
 from list_builder import validate_and_price_roster
 from meta import get_faction_meta
@@ -145,3 +145,32 @@ def test_added_squads_use_the_largest_size_of_their_points_tier(ctx):
         if u["auto"] == "added":
             tier_max = {o["models"] for o in ctx["units"][u["unit_id"]]["point_options"]}
             assert u["models"] in tier_max
+
+
+def test_drop_bad_enhancements_keeps_the_good_ones(ctx):
+    roster = valid_necrons()  # Overlord carries Enaegic Dermal Bond (Awakened Dynasty)
+    lord = next(u for u in roster["units"] if u["unit_id"] == "lokhust-lord")
+    lord["enhancement"] = "Murdermind"  # Cursed Legion: not one of our detachments
+    repaired, notes = drop_bad_enhancements(roster, make_validator(ctx))
+    assert repaired["units"][0]["enhancement"] == "Enaegic Dermal Bond"
+    assert next(u for u in repaired["units"] if u["unit_id"] == "lokhust-lord")["enhancement"] is None
+    assert len(notes) == 1 and "Murdermind" in notes[0] and "Cursed Legion" in notes[0]
+    assert make_validator(ctx)(repaired)[0] is True
+
+
+def test_drop_bad_enhancements_ignores_other_errors(ctx):
+    roster = valid_necrons()
+    roster["units"][0]["enhancement"] = "Sword of Plot Armour"
+    roster["units"][0]["is_warlord"] = False  # an error enhancements can't fix
+    assert drop_bad_enhancements(roster, make_validator(ctx)) is None
+
+
+def test_generate_drops_bad_enhancement_then_tops_up(client, fake_ollama):
+    """The real case: a bogus enhancement used to block the autofill entirely."""
+    roster = short_roster(10)
+    roster["units"][0]["enhancement"] = "Sword of Plot Armour"
+    requests = fake_ollama([roster])
+    data = client.post("/api/generate", json=GENERATE).json()
+    assert data["valid"] is True and len(requests) == 1
+    assert any("Sword of Plot Armour" in w for w in data["warnings"])
+    assert data["autofill"] and 1920 <= data["total_points"] <= 2000

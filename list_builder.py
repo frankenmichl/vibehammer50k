@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from fastapi import HTTPException
 
-from autofill import autofill, meta_staples, only_short_on_points
+from autofill import autofill, drop_bad_enhancements, meta_staples, only_short_on_points
 from database import (
     fetch_detachments_for_faction,
     fetch_enhancements_for_faction,
@@ -667,6 +667,27 @@ async def generate_army_list(
         result.update(attempts=attempt, valid=ok, errors=errors, warnings=warnings, autofill=notes)
         return result
 
+    def repair(roster, errors, attempt, max_gap=None):
+        """Make a nearly-legal roster legal without another LLM round trip:
+        drop enhancements that break it, then top up missing points."""
+        dropped: list[str] = []
+        if not only_short_on_points(errors):
+            fixed = drop_bad_enhancements(roster, validate)
+            if fixed is None:
+                return None
+            roster, dropped = fixed
+        ok, errors, warnings, result = validate(roster)
+        if ok:
+            result.update(attempts=attempt, valid=True, errors=[], warnings=dropped + warnings, autofill=[])
+            return result
+        gap = (result["target_min"] or points_limit) - result["total_points"]
+        if max_gap is not None and gap > max_gap:
+            return None
+        filled = try_autofill(roster, attempt)
+        if filled:
+            filled["warnings"] = dropped + filled["warnings"]
+        return filled
+
     last_errors: list[str] = ["The model never returned valid JSON."]
     last_warnings: list[str] = []
     last_result: dict = {}
@@ -695,19 +716,17 @@ async def generate_army_list(
                 priced_result.update(attempts=attempt, valid=True, errors=[], warnings=warnings, autofill=[])
                 return priced_result
 
-            gap = (priced_result["target_min"] or points_limit) - priced_result["total_points"]
-            if only_short_on_points(errors) and gap <= points_limit * AUTOFILL_MAX_GAP:
-                filled = try_autofill(parsed, attempt)
-                if filled and filled["valid"]:
-                    return filled
+            fixed = repair(parsed, errors, attempt, max_gap=points_limit * AUTOFILL_MAX_GAP)
+            if fixed and fixed["valid"]:
+                return fixed
 
             messages.append({"role": "assistant", "content": content})
             messages.append({"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup)})
 
-    if last_roster is not None and only_short_on_points(last_errors):
-        filled = try_autofill(last_roster, MAX_ATTEMPTS)
-        if filled:
-            return filled
+    if last_roster is not None:
+        fixed = repair(last_roster, last_errors, MAX_ATTEMPTS)
+        if fixed:
+            return fixed
 
     result = last_result or {
         "detachments": [],
