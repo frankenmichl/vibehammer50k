@@ -488,3 +488,13 @@ details.meta-drawer summary {
 }
 
 [hidden] { display: none !important; }
+
+.unit-why {
+  font-size: 0.82rem;
+  color: #e5e7eb;
+  margin-top: 4px;
+}
+
+.unit-why:empty {
+  display: none;
+}

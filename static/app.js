@@ -463,6 +463,45 @@ const STOCK_BADGES = {
   buy: '<span class="badge badge-buy" title="Not in your collection">TO BUY</span>',
 };
 
+let lastGenerateParams = null;
+
+// A second, optional model call: why the finished list works and where it is weak.
+async function explainRoster() {
+  if (!lastGeneratedRoster || !lastGenerateParams) return;
+  const btn = document.getElementById("explain-btn");
+  const box = document.getElementById("explain-box");
+  btn.disabled = true;
+  btn.textContent = "⏳ Explaining...";
+  box.innerHTML = `<p style="color:var(--muted); font-size:0.88rem;">Asking the model to review this list...</p>`;
+  try {
+    const res = await fetch("/api/explain", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...lastGenerateParams, roster: lastGeneratedRoster })
+    });
+    const data = await readJson(res);
+    if (!res.ok) {
+      box.innerHTML = `<div class="warn-box">Could not explain the list: ${esc(data.detail || res.statusText)}</div>`;
+      return;
+    }
+    document.getElementById("explain-detachment").textContent = data.detachment || "";
+    (data.units || []).forEach(e => {
+      const el = document.querySelector(`.roster-item[data-index="${e.index}"] .unit-why`);
+      if (el) el.textContent = "💬 " + e.why;
+    });
+    const list = (title, items) => items && items.length
+      ? `<strong>${title}</strong><ul style="margin:4px 0 8px; padding-left:20px;">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+    const body = list("👍 Strengths", data.strengths) + list("👎 Weaknesses", data.weaknesses)
+      + (data.text ? `<p style="white-space:pre-wrap;">${esc(data.text)}</p>` : "");
+    box.innerHTML = body ? `<div class="gap-box" style="font-size:0.9rem;">${body}</div>` : "";
+  } catch (err) {
+    box.innerHTML = `<div class="warn-box">Connection error: ${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🧠 Explain";
+  }
+}
+
 function copyRosterText() {
   if (!lastGeneratedRoster) return;
   const r = lastGeneratedRoster;
@@ -559,6 +598,14 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
   out.innerHTML = `<div style="text-align:center; padding:50px; color:var(--muted);">Evaluating 11th-edition meta synergies, wargear & enhancements...</div>`;
 
   try {
+    lastGenerateParams = {
+      provider: currentProvider(),
+      ollama_url: currentLlmUrl(),
+      think: document.getElementById("ollama-think").checked,
+      model: document.getElementById("ollama-model").value,
+      faction_id: document.getElementById("builder-faction").value,
+      opponent_faction: document.getElementById("opponent-faction").value,
+    };
     const res = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -587,13 +634,16 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       <div class="roster-header">
         <div>
           <h2 style="margin:0; font-size:1.2rem;">${esc(detachmentLabel(data))}${data.detachment_meta_rank ? ` <span class="badge badge-meta" title="Rank among the faction's proven detachments in the meta briefing">META #${esc(data.detachment_meta_rank)}</span>` : ""}</h2>
-          ${data.detachment_reason ? `<div style="font-size:0.85rem; margin-top:4px;">${esc(data.detachment_reason)}</div>` : ""}
+          <div id="explain-detachment" style="font-size:0.85rem; margin-top:4px;"></div>
           <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">
             Points: <strong style="color:${data.valid ? "#10b981" : "#f87171"};">${esc(data.total_points)} / ${esc(data.points_limit)}</strong>
             (${esc(data.battle_size)}${data.force_disposition ? ", " + esc(data.force_disposition) : ""}, attempts: ${esc(data.attempts)})
           </div>
         </div>
-        <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">
+          <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
+          ${(data.units || []).length ? `<button class="copy-btn" id="explain-btn" onclick="explainRoster()" title="Ask the model why this list works and where it is weak (one more model call)">🧠 Explain</button>` : ""}
+        </div>
       </div>
     `;
 
@@ -619,16 +669,18 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       html += `<p style="font-size:0.88rem; color:var(--muted); margin:0 0 10px;"><strong>${esc(s.units)} units:</strong> ${esc(parts.join(", "))}.</p>`;
     }
 
+    html += `<div id="explain-box"></div>`;
+
     if (data.strategy) {
       html += `<p style="background:#12141a; padding:12px; border-radius:8px; font-size:0.92rem; line-height:1.5; margin-top:0;"><strong>Tactical Gameplan:</strong> ${esc(data.strategy)}</p>`;
     }
 
-    (data.units || []).forEach(u => {
+    (data.units || []).forEach((u, i) => {
       const gearLine = u.loadout ? `<div style="font-size:0.82rem; color:#93c5fd; margin-top:2px;">⚔️ ${esc(u.loadout)}</div>` : "";
       const enhLine = u.enhancement ? `<div style="font-size:0.82rem; color:#c4b5fd; margin-top:2px;">✨ ${esc(u.enhancement.name)} (+${esc(u.enhancement.points)} pts)</div>` : "";
       const leadLine = u.attached_to_name ? `<div style="font-size:0.82rem; color:var(--muted); margin-top:2px;">↳ leading ${esc(u.attached_to_name)}</div>` : "";
       html += `
-        <div class="roster-item">
+        <div class="roster-item" data-index="${i}">
           <div>
             <strong>${esc(u.models)}× ${esc(u.name)}</strong>
             ${u.is_warlord ? '<span class="badge badge-wl">WARLORD</span>' : ''}
@@ -637,7 +689,8 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
             ${STOCK_BADGES[u.stock] || ''}
             ${u.auto ? `<span class="badge" title="${esc(u.auto)} by the app to reach the points window">AUTO</span>` : ''}
             ${gearLine}${enhLine}${leadLine}
-            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${u.role ? `<strong>${esc(u.role)}</strong>` : ""}${u.role && u.why ? " — " : ""}${esc(u.why || "")}</div>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${esc(u.role)}</div>
+            <div class="unit-why"></div>
           </div>
           <div style="font-weight:700; color:#e5e7eb;">${esc(u.points)} pts</div>
         </div>

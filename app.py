@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
 from database import DatabaseMissingError, fetch_all_faction_ids, fetch_units_for_faction
 from inventory import get_faction_model_counts, load_inventory, unit_builds, update_unit_inventory
-from list_builder import generate_army_list
+from list_builder import explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, save_faction_meta
 
@@ -170,6 +170,23 @@ async def api_generate(req: GenerateRequest):
         points_limit=req.points_limit,
         inventory_mode=req.inventory_mode,
         think=req.think,
+    )
+
+
+class ExplainRequest(BaseModel):
+    provider: Literal["ollama", "anthropic", "openai"] = "ollama"
+    ollama_url: str = DEFAULT_OLLAMA_URL
+    model: str = DEFAULT_OLLAMA_MODEL
+    think: bool = False
+    faction_id: str
+    opponent_faction: str
+    roster: dict
+
+
+@app.post("/api/explain")
+async def api_explain(req: ExplainRequest):
+    return await explain_army_list(
+        req.provider, req.ollama_url, req.model, req.faction_id, req.opponent_faction, req.roster, req.think,
     )
 
 

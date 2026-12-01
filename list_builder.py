@@ -309,7 +309,6 @@ def validate_and_price_roster(
             "is_warlord": is_warlord,
             "loadout": loadout,
             "role": str(entry.get("role") or ""),
-            "why": str(entry.get("why") or ""),
             "enhancement": (
                 {"id": enhancement["id"], "name": enhancement["name"], "points": enhancement["points"],
                  "restrictions": enhancement.get("restrictions", "")}
@@ -425,7 +424,6 @@ def validate_and_price_roster(
             ],
             "force_disposition": force_disposition,
             "strategy": str(roster_json.get("strategy") or ""),
-            "detachment_reason": str(roster_json.get("detachment_reason") or ""),
             "total_points": total_points,
             "points_limit": points_limit,
             "target_min": target_min,
@@ -543,7 +541,6 @@ STRICT RULES:
 6. Output ONLY valid JSON matching this schema:
 {{
   "detachments": ["Exact Detachment Name"],
-  "detachment_reason": "One sentence: why these detachments for this list and matchup",
   "strategy": "Concise 3-4 sentence tactical gameplan explaining how this list counters {opponent_faction}",
   "units": [
     {{
@@ -552,7 +549,6 @@ STRICT RULES:
       "is_warlord": false,
       "loadout": "Recommended weapon loadout",
       "role": "e.g. Primary Damage Core / Anti-Tank / Scoring",
-      "why": "One short sentence: why THIS unit, here, against {opponent_faction}",
       "enhancement": null,
       "attached_to": null
     }}
@@ -880,3 +876,86 @@ async def generate_army_list(
     }
     result.update(attempts=MAX_ATTEMPTS, valid=False, errors=last_errors, warnings=last_warnings, autofill=[])
     return finish(result)
+
+
+def _roster_text(roster: dict) -> str:
+    """The finished list as the explanation prompt sees it, with the app's own facts."""
+    lines = [
+        f"Detachments: {' + '.join(d.get('name', '?') for d in roster.get('detachments') or [])}",
+        f"Points: {roster.get('total_points')} / {roster.get('points_limit')}",
+        "",
+    ]
+    for i, u in enumerate(roster.get("units") or []):
+        tags = []
+        if u.get("is_warlord"):
+            tags.append("Warlord")
+        if u.get("core"):
+            tags.append("player's core unit")
+        if u.get("meta_rank"):
+            tags.append(f"meta #{u['meta_rank']}")
+        if u.get("auto"):
+            tags.append("added by the app to reach the points")
+        if u.get("enhancement"):
+            tags.append(f"enhancement {u['enhancement'].get('name')}")
+        if u.get("attached_to_name"):
+            tags.append(f"leads {u['attached_to_name']}")
+        gear = f" - {u['loadout']}" if u.get("loadout") else ""
+        tag_str = f" [{'; '.join(tags)}]" if tags else ""
+        lines.append(f"{i}. {u.get('models')}x {u.get('name')}{gear} ({u.get('points')} pts){tag_str}")
+    return "\n".join(lines)
+
+
+async def explain_army_list(
+    provider: str, llm_url: str, model: str, faction_id: str, opponent_faction: str,
+    roster: dict, think: bool = False,
+) -> dict:
+    """Ask the model, after the fact, why the finished list works and where it is weak."""
+    units = roster.get("units") or []
+    if not units:
+        raise HTTPException(status_code=400, detail="There is no list to explain.")
+    meta = get_faction_meta(faction_id)
+    meta_lines = [f"Proven detachments: {'; '.join(meta.get('preferred_detachments', []))}"] if meta.get("preferred_detachments") else []
+    meta_lines += meta.get("core_combos", [])
+    system = (
+        "You are an experienced Warhammer 40,000 (11th Edition) tournament player reviewing an army list. "
+        "Be concrete and honest: explain what each unit does in THIS list against the opponent, "
+        "and name real weaknesses instead of praising everything. Keep every sentence short."
+    )
+    user = (
+        f"Faction: {faction_id}. Opponent: {opponent_faction}.\n"
+        + ("Meta briefing:\n- " + "\n- ".join(meta_lines) + "\n" if meta_lines else "")
+        + f"\nLIST:\n{_roster_text(roster)}\n\n"
+        "Respond ONLY with JSON:\n"
+        '{"detachment": "one sentence on why these detachments fit (or not)",\n'
+        ' "units": [{"index": 0, "why": "one sentence: the job of this unit here"}],\n'
+        ' "strengths": ["2-3 short points"],\n'
+        ' "weaknesses": ["2-3 short points: what this list struggles with, what you would change"]}\n'
+        f"Give one entry in \"units\" for every index 0-{len(units) - 1}."
+    )
+    async with make_chat(provider, llm_url, model, think) as llm:
+        try:
+            content = await llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}])
+        except LLMError as e:
+            raise HTTPException(status_code=502, detail=str(e))
+    try:
+        data = json.loads(extract_json(content))
+    except json.JSONDecodeError:
+        return {"detachment": "", "units": [], "strengths": [], "weaknesses": [], "text": content.strip()}
+    if not isinstance(data, dict):
+        data = {}
+
+    def str_list(value):
+        return [str(x) for x in value] if isinstance(value, list) else []
+
+    whys = []
+    for entry in data.get("units") if isinstance(data.get("units"), list) else []:
+        if isinstance(entry, dict):
+            idx = _as_int(entry.get("index"))
+            if idx is not None and 0 <= idx < len(units) and entry.get("why"):
+                whys.append({"index": idx, "why": str(entry["why"])})
+    return {
+        "detachment": str(data.get("detachment") or ""),
+        "units": whys,
+        "strengths": str_list(data.get("strengths")),
+        "weaknesses": str_list(data.get("weaknesses")),
+    }

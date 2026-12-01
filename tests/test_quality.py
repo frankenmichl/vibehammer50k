@@ -38,19 +38,15 @@ def test_worse_second_answer_keeps_the_first(client, fake_ollama):
     assert sum("leads no unit" in w for w in data["warnings"]) == 1
 
 
-def test_result_explains_itself(client, fake_ollama):
+def test_result_carries_app_facts(client, fake_ollama):
     from tests.test_core import star
     star(client, "monolith", "Monolith", battle_ready=1)
     star(client, "necron-warriors", "Necron Warriors", core=False, battle_ready=20, built=10)
     roster = valid_necrons()
-    roster["detachment_reason"] = "Awakened Dynasty buffs the Warriors that hold the middle."
-    roster["units"][1]["why"] = "Sticky objective holders against Ork hordes."
     fake_ollama([roster])
     data = client.post("/api/generate", json=GENERATE).json()
     assert data["valid"] is True
-    assert data["detachment_reason"].startswith("Awakened Dynasty buffs")
     units = data["units"]
-    assert units[1]["why"] == "Sticky objective holders against Ork hordes."
     # Collection status per copy: 20 painted Warriors, then 10 built, then none left.
     warriors = [u for u in units if u["unit_id"] == "necron-warriors"]
     assert [u["stock"] for u in warriors] == ["painted", "partial", "buy"]  # 20 painted, 10 of 20 built, none
@@ -69,3 +65,41 @@ def test_meta_ranks_are_the_true_ranks(client, fake_ollama):
     for u in data["units"]:
         expected = ranking.index(u["name"]) + 1 if u["name"] in ranking else None
         assert u["meta_rank"] == expected, u["name"]
+
+
+def test_build_prompt_asks_for_no_reasons(client, fake_ollama):
+    requests = fake_ollama([valid_necrons()])
+    client.post("/api/generate", json=GENERATE)
+    assert '"why"' not in requests[0]["messages"][0]["content"]
+
+
+def test_explain_after_the_fact(client, fake_ollama):
+    fake_ollama([valid_necrons()])
+    roster = client.post("/api/generate", json=GENERATE).json()
+    reply = {"detachment": "Awakened Dynasty keeps the Warriors on objectives.",
+             "units": [{"index": 0, "why": "Warlord buffing the Warriors."}, {"index": 99, "why": "bogus"},
+                       {"index": "1", "why": "Holds the middle."}],
+             "strengths": ["Durable"], "weaknesses": ["Little anti-tank"]}
+    requests = fake_ollama(["Sure!\n```json\n" + __import__("json").dumps(reply) + "\n```"])
+    data = client.post("/api/explain", json={**{k: GENERATE[k] for k in ("ollama_url", "model", "faction_id",
+                                                                       "opponent_faction")}, "roster": roster}).json()
+    assert data["detachment"].startswith("Awakened Dynasty")
+    assert data["units"] == [{"index": 0, "why": "Warlord buffing the Warriors."}, {"index": 1, "why": "Holds the middle."}]
+    assert data["weaknesses"] == ["Little anti-tank"]
+    prompt = requests[0]["messages"][1]["content"]
+    assert "0. 1x Overlord" in prompt and "Warlord" in prompt and "leads Necron Warriors" in prompt
+    assert "Opponent: orks" in prompt
+
+
+def test_explain_falls_back_to_plain_text(client, fake_ollama):
+    fake_ollama(["This list is solid but slow."])
+    roster = {"units": [{"name": "Overlord", "models": 1, "points": 85}], "detachments": []}
+    data = client.post("/api/explain", json={"faction_id": "necrons", "opponent_faction": "orks",
+                                              "ollama_url": GENERATE["ollama_url"], "model": "fake:1b",
+                                              "roster": roster}).json()
+    assert data["text"] == "This list is solid but slow."
+
+
+def test_explain_needs_a_list(client):
+    r = client.post("/api/explain", json={"faction_id": "necrons", "opponent_faction": "orks", "roster": {}})
+    assert r.status_code == 400
