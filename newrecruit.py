@@ -1,69 +1,18 @@
-"""New Recruit JSON: the one exchange format for lists.
+"""Read New Recruit JSON exports, e.g. an opponent's list.
 
-Export turns a generated list into New Recruit's JSON (a BattleScribe-shaped
-roster); import reads a New Recruit JSON export. Both go through wh40kdc's
-converters, which carry names, points and structure only, never rules text.
+Import only: New Recruit's own import needs its internal ids for every unit,
+detachment, battle size and option (a roster with names only loads empty or
+with errors), so the app does not export to New Recruit. For entering a list
+there or in the GW app by hand, use the text export.
 """
 import json
 
 from list_builder import _dataset
 
 
-def _ref(entity_id: str, name: str) -> dict:
-    return {"id": entity_id, "raw_name": name, "resolved": True, "candidates": []}
-
-
-def to_newrecruit_json(result: dict, faction_id: str, name: str = "") -> str:
-    """Serialize a list from /api/generate as New Recruit JSON."""
-    from wh40kdc.export import export_roster
-
-    units = result.get("units") or []
-    names = {u["unit_id"]: u["name"] for u in units}
-    roster_units = []
-    for u in units:
-        enh = u.get("enhancement") or None
-        enh_points = enh.get("points") if enh else None
-        roster_units.append({
-            "ref": _ref(u["unit_id"], u["name"]),
-            "model_count": u["models"],
-            # Our points include the enhancement; the roster lists it separately.
-            "points": u["points"] - (enh_points or 0),
-            "is_warlord": bool(u.get("is_warlord")),
-            "enhancement": _ref(enh["id"], enh["name"]) if enh else None,
-            "enhancement_points": enh_points,
-            # Loadouts are free text from the model, so no structured wargear.
-            "wargear": [],
-            "leader_attachment": (
-                {"bodyguard_ref": _ref(u["attached_to"], names.get(u["attached_to"], u["attached_to"])),
-                 "role": "leader", "provisional": False}
-                if u.get("attached_to") else None
-            ),
-        })
-    roster = {
-        "name": name or f"Vibehammer {faction_id} {result.get('total_points', '')} pts".strip(),
-        "source": {"format": "vibehammer50k"},
-        "faction_id": faction_id,
-        "detachments": [
-            {"ref": _ref(_detachment_id(d["name"], faction_id), d["name"]), "dp_cost": d.get("detachment_points")}
-            for d in result.get("detachments") or []
-        ],
-        "battle_size": result.get("battle_size"),
-        "force_disposition": result.get("force_disposition"),
-        "points": {"declared_limit": result.get("points_limit"), "total_computed": result.get("total_points")},
-        "units": roster_units,
-    }
-    return export_roster(roster, "newrecruit-json")
-
-
-def _detachment_id(name: str, faction_id: str) -> str:
-    for d in _dataset().detachments:
-        if d["name"] == name and d.get("faction_id") == faction_id:
-            return d["id"]
-    return name.lower().replace(" ", "-")
-
-
 def from_newrecruit(text: str) -> dict:
-    """Read a New Recruit JSON export into a plain list for the UI and prompts."""
+    """Read a New Recruit JSON export into a plain list for the UI and prompts.
+    wh40kdc's converter carries names, points and structure, never rules text."""
     from wh40kdc.imports import import_newrecruit
 
     try:

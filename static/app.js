@@ -465,33 +465,7 @@ const STOCK_BADGES = {
 
 let lastGenerateParams = null;
 
-// --- New Recruit JSON: the one exchange format --------------------------------
-async function exportNewRecruit() {
-  if (!lastGeneratedRoster || !lastGenerateParams) return;
-  try {
-    const res = await fetch("/api/export/newrecruit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ faction_id: lastGenerateParams.faction_id, roster: lastGeneratedRoster })
-    });
-    if (!res.ok) {
-      alert("Export failed: " + ((await readJson(res)).detail || res.statusText));
-      return;
-    }
-    const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
-    const url = URL.createObjectURL(await res.blob());
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = match ? match[1] : "army-list.json";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  } catch (err) {
-    alert("Export failed: " + err.message);
-  }
-}
-
+// --- Opponent's list from a New Recruit JSON export ---------------------------
 document.getElementById("opponent-list-file").addEventListener("change", async e => {
   const file = e.target.files[0];
   const status = document.getElementById("opponent-list-status");
@@ -792,7 +766,6 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">
           <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
-          ${(data.units || []).length ? `<button class="copy-btn" onclick="exportNewRecruit()" title="Download this list as a New Recruit JSON file">⬇ New Recruit</button>` : ""}
           ${(data.units || []).length ? `<button class="copy-btn" id="explain-btn" onclick="explainRoster()" title="Ask the model why this list works and where it is weak (one more model call)">🧠 Explain</button>` : ""}
         </div>
       </div>

@@ -3,7 +3,7 @@ import json
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -13,7 +13,7 @@ from inventory import get_faction_model_counts, load_inventory, unit_builds, upd
 from list_builder import explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, save_faction_meta
-from newrecruit import describe_list, from_newrecruit, to_newrecruit_json
+from newrecruit import describe_list, from_newrecruit
 
 app = FastAPI(title="Vibehammer 50.000")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -229,22 +229,6 @@ async def api_explain(req: ExplainRequest):
     return await explain_army_list(
         req.provider, req.ollama_url, req.model, req.faction_id, req.opponent_faction, req.roster, req.think,
     )
-
-
-class ExportRequest(BaseModel):
-    faction_id: str
-    roster: dict
-    name: str = ""
-
-
-@app.post("/api/export/newrecruit")
-def api_export_newrecruit(req: ExportRequest):
-    if not req.roster.get("units"):
-        raise HTTPException(status_code=400, detail="There is no list to export.")
-    text = to_newrecruit_json(req.roster, req.faction_id, req.name)
-    filename = f"{req.faction_id}-{req.roster.get('total_points', 0)}pts.json"
-    return Response(text, media_type="application/json",
-                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 class ImportRequest(BaseModel):
