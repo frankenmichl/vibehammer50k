@@ -291,7 +291,7 @@ def test_reversed_attachment_is_turned_around(check_with_leaders):
     ok, errors, warnings, result = check_with_leaders(roster)
     assert ok, errors
     assert result["units"][5]["attached_to_name"] == "Lokhust Destroyers"
-    assert any("Turned around a reversed attachment" in w for w in warnings)
+    assert not any("attach" in w.lower() for w in warnings)  # fixed silently
 
 
 def test_second_unit_pointing_at_a_busy_leader_stays_unled(check_with_leaders):

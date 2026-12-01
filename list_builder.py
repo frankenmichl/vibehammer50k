@@ -339,12 +339,10 @@ def validate_and_price_roster(
                     f"'{target_id}', which already leads another unit."
                 )
                 continue
+            # Models often write the attachment the wrong way round; the
+            # intent is clear, so fix it silently (the result shows who leads whom).
             leading.add(leader_idx)
             fixed.append((leader_idx, uid))
-            warnings.append(
-                f"Turned around a reversed attachment: {priced_units[leader_idx]['name']} now leads "
-                f"{priced_units[idx]['name']}."
-            )
         pending_attachments = fixed
 
     # Leader attachments refer to unit ids; each bodyguard unit takes one leader here.
