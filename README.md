@@ -39,6 +39,28 @@ Pick the provider in the list builder:
 
 API keys stay on the server and are never sent to the browser.
 
+## Security
+
+The app has **no login**: anyone who can reach it can edit the inventory and
+start list generations (which cost money with Claude). Run it only on a
+trusted network.
+
+For extra protection (a password, HTTPS), put it behind a reverse proxy such as
+Caddy or nginx with basic auth, e.g. with Caddy:
+
+```
+vibehammer.home.lan {
+    basic_auth {
+        friend $2a$14$...   # hash from `caddy hash-password`
+    }
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+Serve it on its own host name or port, not under a sub-path: the frontend
+uses absolute paths (`/api/...`, `/static/...`). When a proxy is in front,
+start the app with `make run BIND=127.0.0.1` so it can't be reached past the proxy.
+
 ## Tests
 
 ```sh
@@ -71,3 +93,7 @@ is needed.
   separate factions yet; their units live under `adeptus-astartes`.
 - Wargear is free text from the LLM; only "statically built" models are
   checked against the weapons you marked in the inventory.
+- The browser sends the LLM server URL, and `OPENAI_API_KEY` is sent to that
+  URL. Anyone who can open the app can therefore point it at their own server
+  and receive the key. Don't set `OPENAI_API_KEY` until the URLs are configured
+  on the server.
