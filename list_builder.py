@@ -486,6 +486,7 @@ def _build_prompts(
     detachments: list[dict],
     enhancements: list[dict],
     meta: dict,
+    core_names: list[str] = (),
 ) -> tuple[str, str]:
     battle_size = battle_size_for(points_limit)
 
@@ -501,6 +502,15 @@ def _build_prompts(
             restr = f" [only: {e['restrictions']}]" if e["restrictions"] else ""
             det_lines.append(f"    * Enhancement: {e['name']} ({e['points']} pts){restr}")
 
+    core_block = ""
+    if core_names:
+        core_block = (
+            "\nPLAYER'S CORE (the player starred these units and wants to play them): "
+            + ", ".join(core_names)
+            + "\nInclude EVERY core unit unless the rules or the points limit make it impossible. "
+            "This outranks the meta briefing; use the meta to build the rest of the list around the core.\n"
+        )
+
     meta_block = ""
     if meta.get("preferred_detachments") or meta.get("core_combos"):
         meta_block = "\nCOMPETITIVE META BRIEFING:\n"
@@ -512,7 +522,7 @@ def _build_prompts(
     system_prompt = f"""You are an expert Warhammer 40,000 (11th Edition) competitive tournament list builder.
 Build an optimized army list for '{faction_id}' to defeat '{opponent_faction}'.
 Battle size: {battle_size}. Points limit: {points_limit} pts (aim for {int(points_limit * 0.96)}-{points_limit} pts).
-{meta_block}
+{core_block}{meta_block}
 DETACHMENTS (pick one or more whose Detachment Points total at most {detachment_budget(battle_size)} DP; combined detachments should share a Force Disposition):
 {chr(10).join(det_lines) or '- (none available)'}
 
@@ -578,6 +588,9 @@ async def generate_army_list(
     names_by_id = {u["unit_id"]: u["name"] for u in units}
 
     unit_lookup = {}
+    # Units the player starred: the core list they want to play.
+    core_ids: list[str] = []
+    core_unavailable: list[str] = []
     prompt_candidates = []
     total_available_pool_points = 0
 
@@ -591,11 +604,16 @@ async def generate_army_list(
         avail = available_models(models, inventory_mode)
         min_squad = opts[0]["models_min"]
 
+        is_core = bool(inv_entry.get("core"))
         if inventory_mode != "shopping" and avail < min_squad:
+            if is_core:
+                core_unavailable.append(u["name"])
             continue
-        if inventory_mode == "shopping" and any(a and a in u["name"].lower() for a in avoid_lower):
+        if inventory_mode == "shopping" and not is_core and any(a and a in u["name"].lower() for a in avoid_lower):
             continue
         unit_lookup[u_id] = u
+        if is_core:
+            core_ids.append(u_id)
 
         if inventory_mode == "shopping":
             total_available_pool_points = 99999
@@ -630,8 +648,9 @@ async def generate_army_list(
         stat_str = f" | {u['stats']}" if u["stats"] else ""
         w_str = f" | Weapons: {', '.join(u['weapons'][:6])}" if u["weapons"] else ""
 
+        core_str = "★ PLAYER CORE | " if is_core else ""
         prompt_candidates.append(
-            f"- ID: {u_id} | {u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
+            f"- ID: {u_id} | {core_str}{u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
             f"{stock_str}{gear_constraint}{warlord_str}{stat_str}{lead_str}{note_str}{w_str}"
         )
 
@@ -644,6 +663,7 @@ async def generate_army_list(
     system_prompt, user_prompt = _build_prompts(
         faction_id, opponent_faction, opponent_notes, points_limit,
         prompt_candidates, detachments, enhancements, meta,
+        core_names=[f"{unit_lookup[c]['name']} ({c})" for c in core_ids],
     )
     messages = [
         {"role": "system", "content": system_prompt},
@@ -656,8 +676,23 @@ async def generate_army_list(
             points_limit, inventory_mode, total_available_pool_points, leader_map,
         )
 
-    staples = meta_staples(meta, unit_lookup)
-    avoid_ids = {uid for uid, u in unit_lookup.items() if any(a and a in u["name"].lower() for a in avoid_lower)}
+    # The top-up prefers the player's core, then the faction's most-taken units.
+    staples = core_ids + [s for s in meta_staples(meta, unit_lookup) if s not in core_ids]
+    avoid_ids = {uid for uid, u in unit_lookup.items()
+                 if uid not in core_ids and any(a and a in u["name"].lower() for a in avoid_lower)}
+
+    def missing_core(result):
+        present = {u["unit_id"] for u in result.get("units", [])}
+        return [c for c in core_ids if c not in present]
+
+    def finish(result):
+        """Mark core units and warn about starred units the list does not contain."""
+        for u in result.get("units", []):
+            u["core"] = u["unit_id"] in core_ids
+        notes = [f"Core unit {unit_lookup[c]['name']} is not in the list." for c in missing_core(result)]
+        notes += [f"Core unit {n} can't be used in '{inventory_mode}' mode: not enough models." for n in core_unavailable]
+        result["warnings"] = notes + list(result.get("warnings") or [])
+        return result
 
     def try_autofill(roster, attempt):
         filled = autofill(roster, validate, unit_lookup, enhancements, staples, avoid_ids)
@@ -692,6 +727,8 @@ async def generate_army_list(
     last_warnings: list[str] = []
     last_result: dict = {}
     last_roster = None
+    # A legal list that leaves out core units; kept while the model gets one more try.
+    best_legal: dict | None = None
 
     async with make_chat(provider, llm_url, model, think) as llm:
         for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -712,21 +749,39 @@ async def generate_army_list(
             if priced_result["units"] or not last_result.get("units"):
                 last_errors, last_warnings, last_result, last_roster = errors, warnings, priced_result, parsed
 
+            legal = None
             if is_valid:
                 priced_result.update(attempts=attempt, valid=True, errors=[], warnings=warnings, autofill=[])
-                return priced_result
+                legal = priced_result
+            else:
+                fixed = repair(parsed, errors, attempt, max_gap=points_limit * AUTOFILL_MAX_GAP)
+                if fixed and fixed["valid"]:
+                    legal = fixed
 
-            fixed = repair(parsed, errors, attempt, max_gap=points_limit * AUTOFILL_MAX_GAP)
-            if fixed and fixed["valid"]:
-                return fixed
+            if legal:
+                missing = missing_core(legal)
+                if not missing or best_legal is not None or attempt == MAX_ATTEMPTS:
+                    return finish(legal)
+                # Legal, but without some starred units: give the model one more try.
+                best_legal = legal
+                names = ", ".join(f"{unit_lookup[c]['name']} ({c})" for c in missing)
+                messages.append({"role": "assistant", "content": content})
+                messages.append({"role": "user", "content": (
+                    f"The list is legal, but it leaves out the player's core units: {names}. "
+                    "Rebuild it so it includes ALL core units (drop or shrink other units to make room), "
+                    "keeping every rule and the points window. Respond with the full JSON roster."
+                )})
+                continue
 
             messages.append({"role": "assistant", "content": content})
             messages.append({"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup)})
 
+    if best_legal is not None:
+        return finish(best_legal)
     if last_roster is not None:
         fixed = repair(last_roster, last_errors, MAX_ATTEMPTS)
         if fixed:
-            return fixed
+            return finish(fixed)
 
     result = last_result or {
         "detachments": [],
@@ -739,4 +794,4 @@ async def generate_army_list(
         "gaps": [],
     }
     result.update(attempts=MAX_ATTEMPTS, valid=False, errors=last_errors, warnings=last_warnings, autofill=[])
-    return result
+    return finish(result)

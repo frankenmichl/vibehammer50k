@@ -36,6 +36,7 @@ class UpdateInventoryRequest(BaseModel):
     owned: int = Field(ge=0)
     builds: list[BuildGroup] = []
     notes: str = ""
+    core: bool = False
 
 
 class MetaUpdateRequest(BaseModel):
@@ -111,6 +112,7 @@ def api_units(faction_id: str):
             "owned": models.get("owned", 0),
             "builds": unit_builds(saved),
             "notes": saved.get("notes", ""),
+            "core": bool(saved.get("core")),
         })
     return result
 
@@ -126,6 +128,7 @@ def api_update_inventory(req: UpdateInventoryRequest):
         req.owned,
         [g.model_dump() for g in req.builds],
         req.notes,
+        req.core,
     )
     return {"status": "ok", "total_models": total}
 

@@ -89,6 +89,7 @@ def update_unit_inventory(
     owned: int,
     builds: list[dict],
     notes: str,
+    core: bool = False,
 ) -> int:
     battle_ready, built, owned = max(0, battle_ready), max(0, built), max(0, owned)
     total = battle_ready + built + owned
@@ -100,14 +101,17 @@ def update_unit_inventory(
         f_entry = factions.setdefault(faction_id, {"units": []})
         units_list = [u for u in f_entry["units"] if u["unit_id"] != unit_id]
 
-        if total > 0 or builds or notes.strip():
-            units_list.append({
+        if total > 0 or builds or notes.strip() or core:
+            entry = {
                 "unit_id": unit_id,
                 "name": unit_name,
                 "models": {"battle_ready": battle_ready, "built": built, "owned": owned},
                 "builds": builds,
                 "notes": notes.strip(),
-            })
+            }
+            if core:  # starred: part of the core list the player wants to play
+                entry["core"] = True
+            units_list.append(entry)
 
         units_list.sort(key=lambda x: x["name"])
         f_entry["units"] = units_list

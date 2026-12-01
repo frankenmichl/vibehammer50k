@@ -350,6 +350,26 @@ label.mag {
   margin-left: 6px;
 }
 
+.badge-core {
+  background: #78350f;
+  color: #fde68a;
+}
+
+.core-star {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1.3rem;
+  line-height: 1;
+  padding: 4px 8px 4px 0;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.core-star.on {
+  color: #fbbf24;
+}
+
 .badge-wl {
   background: #7c3aed;
   color: white;

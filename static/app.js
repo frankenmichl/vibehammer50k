@@ -266,7 +266,8 @@ function saveUnit(u) {
     built: u.built,
     owned: u.owned,
     builds: u.builds || [],
-    notes: u.notes
+    notes: u.notes,
+    core: Boolean(u.core)
   });
   const statusEl = document.getElementById("save-status");
   statusEl.textContent = "Saving...";
@@ -375,7 +376,7 @@ function render() {
 
   const filtered = allUnits.filter(u => {
     const matchesQuery = u.name.toLowerCase().includes(q) || (u.keywords && u.keywords.toLowerCase().includes(q));
-    const hasModels = (u.battle_ready + u.built + u.owned) > 0;
+    const hasModels = (u.battle_ready + u.built + u.owned) > 0 || u.core;
     return matchesQuery && (!onlyOwned || hasModels);
   });
 
@@ -387,7 +388,7 @@ function render() {
     card.className = "unit-card";
     card.innerHTML = `
       <div class="unit-info">
-        <div class="unit-name">${esc(u.name)}${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
+        <div class="unit-name"><button class="core-star${u.core ? " on" : ""}" title="Core list: the list builder includes starred units whenever it can" aria-pressed="${u.core ? "true" : "false"}">${u.core ? "★" : "☆"}</button>${esc(u.name)}${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
         <div class="unit-meta">Points: ${esc(u.points)} | ${esc(u.keywords || "No keywords")}</div>
         ${wargearHtml}
         <div class="extra">
@@ -421,6 +422,15 @@ function render() {
         </div>
       </div>
     `;
+
+    const star = card.querySelector(".core-star");
+    star.addEventListener("click", () => {
+      u.core = !u.core;
+      star.classList.toggle("on", u.core);
+      star.textContent = u.core ? "★" : "☆";
+      star.setAttribute("aria-pressed", u.core ? "true" : "false");
+      saveUnit(u);
+    });
 
     card.querySelectorAll("button[data-field]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -601,6 +611,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
           <div>
             <strong>${esc(u.models)}× ${esc(u.name)}</strong>
             ${u.is_warlord ? '<span class="badge badge-wl">WARLORD</span>' : ''}
+            ${u.core ? '<span class="badge badge-core" title="Starred in your core list">★ CORE</span>' : ''}
             ${u.auto ? `<span class="badge" title="${esc(u.auto)} by the app to reach the points window">AUTO</span>` : ''}
             ${gearLine}${enhLine}${leadLine}
             <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${esc(u.role)}</div>
