@@ -44,3 +44,22 @@ def test_invalid_choices_are_rejected(client):
     assert r.status_code == 400 and "Unknown detachment" in r.json()["detail"]
     r = client.post("/api/generate", json={**GENERATE, "points_limit": 1000, "detachments": ["Awakened Dynasty"]})
     assert r.status_code == 400 and "allow 2 DP" in r.json()["detail"]
+
+
+def test_meta_line_ups_that_dont_fit_incursion_are_left_out(client, fake_ollama):
+    requests = fake_ollama(["{}"] * 4)
+    client.post("/api/generate", json={**GENERATE, "points_limit": 1000})
+    system = requests[0]["messages"][0]["content"]
+    assert "Cursed Legion + Skyshroud Spearhead (3 DP)" not in system     # 3 DP > Incursion's 2
+    requests = fake_ollama(["{}"] * 4)
+    client.post("/api/generate", json={**GENERATE, "points_limit": 2000})
+    assert "Cursed Legion + Skyshroud Spearhead (3 DP)" in requests[0]["messages"][0]["content"]
+
+
+def test_an_incursion_list_over_budget_is_repaired_end_to_end(client, fake_ollama):
+    from tests.test_repair import small_cursed_legion
+    fake_ollama([small_cursed_legion()])
+    data = client.post("/api/generate", json={**GENERATE, "points_limit": 1000}).json()
+    assert data["valid"], data["errors"]
+    assert len(data["detachments"]) == 1 and data["total_points"] <= 1000
+    assert any("Dropped the detachment" in w for w in data["warnings"])

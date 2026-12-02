@@ -5,6 +5,7 @@ unit it may not lead, a Support character left on its own, a list 15 points
 over the limit, an enhancement on the wrong bearer. Each of these has an
 obvious fix, so try small edits one at a time:
 
+- drop a detachment when they cost more DP than the battle size allows;
 - move a Leader to a unit it may lead that has no Leader yet, or detach it;
 - remove an enhancement;
 - shrink a squad to a smaller legal size (only while over the points limit).
@@ -56,6 +57,14 @@ def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict
     led = {u.get("attached_to") for u in units if isinstance(u, dict) and u.get("attached_to")}
     problem_text = " ".join(_problems(errors))
     over = result["total_points"] > result["points_limit"]
+
+    # Detachments over the battle size's DP budget: try dropping one of them.
+    detachments = roster.get("detachments")
+    if "Detachments cost" in problem_text and isinstance(detachments, list) and len(detachments) > 1:
+        for j, det in enumerate(detachments):
+            edited = copy.deepcopy(roster)
+            edited["detachments"] = detachments[:j] + detachments[j + 1:]
+            yield f"Dropped the detachment {det} (over the DP budget)", edited
 
     for i, u in enumerate(units):
         if not isinstance(u, dict) or u.get("unit_id") not in unit_lookup:

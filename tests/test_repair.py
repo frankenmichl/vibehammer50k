@@ -111,3 +111,30 @@ def test_only_the_bad_enhancement_is_removed(ctx):
     assert ok, errors
     assert fixed["units"][0]["enhancement"] == "Enaegic Dermal Bond"
     assert notes == ["Removed enhancement 'Murdermind' from Lokhust Lord"]
+
+
+def small_cursed_legion():
+    """~935 pts with Cursed Legion + Skyshroud Spearhead: 3 DP, too many for Incursion."""
+    return {"detachments": ["Cursed Legion", "Skyshroud Spearhead"], "units": [
+        {"unit_id": "lokhust-lord", "models": 1, "is_warlord": True, "attached_to": "lokhust-destroyers"},
+        {"unit_id": "lokhust-destroyers", "models": 6},
+        {"unit_id": "skorpekh-destroyers", "models": 6},
+        {"unit_id": "ophydian-destroyers", "models": 6},
+        {"unit_id": "ctan-shard-of-the-void-dragon", "models": 1},
+    ]}
+
+
+def test_detachments_over_the_dp_budget_are_trimmed(ctx):
+    """Seen live: an Incursion list with Cursed Legion + Skyshroud (3 DP of 2)."""
+    from list_builder import validate_and_price_roster
+
+    def validate(r):
+        return validate_and_price_roster(r, "necrons", ctx["units"], ctx["detachments"], ctx["enhancements"],
+                                         {}, 1000, "shopping", 99999, ctx["leaders"])
+    ok, errors, _, _ = validate(small_cursed_legion())
+    assert any("Detachments cost 3 DP" in e for e in errors)
+    roster, notes = fix_roster(small_cursed_legion(), validate, ctx["units"], ctx["leaders"], max_over=100)
+    ok, errors, _, result = validate(roster)
+    assert not any("Detachments cost" in e for e in errors), errors
+    assert len(roster["detachments"]) == 1
+    assert notes[0].startswith("Dropped the detachment")

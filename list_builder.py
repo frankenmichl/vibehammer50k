@@ -557,11 +557,23 @@ def _build_prompts(
             "This outranks the meta briefing; use the meta to build the rest of the list around the core.\n"
         )
 
+    # Meta line-ups come from 2000-pt tournaments: leave out those that don't fit
+    # this battle size's DP budget (e.g. a 3 DP combo at Incursion), or the model
+    # follows the recommendation into an illegal list.
+    dp_by_name = {d["name"]: d["detachment_points"] or 0 for d in detachments}
+    budget = detachment_budget(battle_size)
+
+    def fits(line: str) -> bool:
+        names = [n.strip() for n in line.split(" (")[0].split(" + ")]
+        return sum(dp_by_name.get(n, 0) for n in names) <= budget
+
+    preferred = [line for line in meta.get("preferred_detachments", []) if fits(line)]
+
     meta_block = ""
-    if meta.get("preferred_detachments") or meta.get("core_combos"):
+    if preferred or meta.get("core_combos"):
         meta_block = "\nCOMPETITIVE META BRIEFING:\n"
-        if meta.get("preferred_detachments"):
-            meta_block += "- Proven Detachments: " + "; ".join(meta["preferred_detachments"]) + "\n"
+        if preferred:
+            meta_block += "- Proven Detachments: " + "; ".join(preferred) + "\n"
         if meta.get("core_combos"):
             meta_block += "- High-performing Meta Synergies:\n  * " + "\n  * ".join(meta["core_combos"]) + "\n"
 
