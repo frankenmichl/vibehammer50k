@@ -1,0 +1,48 @@
+"""Support characters (e.g. a Lieutenant in Phobos Armour) must join a unit,
+and may join one that already has a Leader. Found in a real Iron Hands run:
+the repair only tried unled units and gave up."""
+from list_builder import ArmyContext
+from repair import fix_roster
+
+
+def U(unit_id, models=1, **extra):
+    return {"unit_id": unit_id, "models": models, **extra}
+
+
+def test_a_support_character_joins_a_unit_with_a_leader():
+    ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        U("incursor-squad", 5), U("librarian-in-phobos-armour", attached_to="incursor-squad", is_warlord=True),
+        U("lieutenant-in-phobos-armour", attached_to="incursor-squad")]}
+    assert not [e for e in ctx.validate(roster)[1] if "under-strength" not in e]
+    # but not a second Leader
+    roster["units"].append(U("captain-in-phobos-armour", attached_to="incursor-squad"))
+    assert any("not a (free) unit" in e for e in ctx.validate(roster)[1])
+
+
+def test_repair_moves_a_stranded_support_character():
+    ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        U("terminator-assault-squad", 5, is_warlord=True),
+        U("librarian-in-terminator-armour", attached_to="terminator-assault-squad"),
+        U("captain-in-terminator-armour", attached_to="terminator-assault-squad"),
+        U("incursor-squad", 5), U("librarian-in-phobos-armour", attached_to="incursor-squad"),
+        U("scout-squad", 5), U("lieutenant-in-phobos-armour", attached_to="scout-squad")]}
+    fixed, notes = fix_roster(roster, ctx.validate, ctx.unit_lookup, ctx.leader_map, max_over=200)
+    assert "Lieutenant in Phobos Armour now leads Incursor Squad" in notes
+    assert not [e for e in ctx.validate(fixed)[1] if "under-strength" not in e]
+
+
+def test_gw_export_groups_leader_and_support_with_their_unit(client):
+    from tests.test_editor import check  # noqa: F401  (client fixture setup)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        U("incursor-squad", 5), U("lieutenant-in-phobos-armour", attached_to="incursor-squad"),
+        U("librarian-in-phobos-armour", attached_to="incursor-squad", is_warlord=True)]}
+    result = client.post("/api/validate", json={"faction_id": "iron-hands", "roster": roster}).json()
+    out = client.post("/api/export/gw", json={"faction_id": "iron-hands", "roster": result}).json()
+    [group] = out["sections"][0]["groups"]
+    assert [u["title"].split(" (")[0] for u in group["units"]] == [
+        "Librarian in Phobos Armour", "Lieutenant in Phobos Armour", "Incursor Squad"]
+    assert [u["lines"][0] for u in group["units"]] == [
+        "• Attached as: Leader (Character)", "• Attached as: Support (Character)", "• Attached as: Bodyguard"]
+    assert len(out["sections"]) == 1     # nobody left over under Characters

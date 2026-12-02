@@ -405,12 +405,14 @@ def validate_and_price_roster(
             fixed.append((leader_idx, uid))
         pending_attachments = fixed
 
-    # Leader attachments refer to unit ids; each bodyguard unit takes one leader here.
+    # Leader attachments refer to unit ids. A bodyguard unit takes one Leader and
+    # one Support character (the rules engine checks the combination).
     taken = set()
     for leader_idx, target_id in pending_attachments:
+        role = _attachment_role(priced_units[leader_idx]["unit_id"], faction_id)
         target_idx = next(
             (i for i, u in enumerate(priced_units)
-             if u["unit_id"] == target_id and i != leader_idx and i not in taken),
+             if u["unit_id"] == target_id and i != leader_idx and (i, role) not in taken),
             None,
         )
         if target_idx is None:
@@ -418,7 +420,7 @@ def validate_and_price_roster(
                 f"'{priced_units[leader_idx]['name']}' is attached to '{target_id}', which is not a (free) unit in the roster."
             )
             continue
-        taken.add(target_idx)
+        taken.add((target_idx, role))
         priced_units[leader_idx]["attached_to"] = target_id
         priced_units[leader_idx]["attached_to_name"] = priced_units[target_idx]["name"]
 
@@ -892,6 +894,14 @@ class ArmyContext:
         for name, value in list(locals().items()):
             if name != "self":
                 setattr(self, name, value)
+
+
+def _attachment_role(unit_id: str, faction_id: str) -> str:
+    """"leader" or "support" (Support characters may join a unit that has a Leader)."""
+    try:
+        return dataset().effective_attachment_role(unit_id, faction_id=rules_faction(faction_id)) or "leader"
+    except Exception:
+        return "leader"
 
 
 def _mixed_hint(name: str, models: int, pts: int, opts: list[dict], mix: dict) -> str:

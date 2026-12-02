@@ -157,39 +157,46 @@ def gw_export(faction_id: str, result: dict, language: str = "en", name: str = "
         lines += _model_lines(u, info[u["unit_id"]])
         return {"title": f"{u['name']} ({_points(u['points'], labels)} {pts})", "lines": lines, "unit_id": u["unit_id"]}
 
-    # Attached units: leader (or support) first, then its bodyguard unit.
-    by_id = {}
+    # Attached units: per bodyguard unit its characters (Leader, then Support), then the unit.
+    by_id: dict[str, list[int]] = {}
     for i, u in enumerate(units):
         by_id.setdefault(u["unit_id"], []).append(i)
-    used: set[int] = set()
-    pairs = []
+    role_of = lambda i: (info[units[i]["unit_id"]].get("role") or "leader")  # noqa: E731
+    groups_by_guard: dict[int, list[int]] = {}
     for i, u in enumerate(units):
         target = u.get("attached_to")
         if not target:
             continue
-        j = next((k for k in by_id.get(target, []) if k not in used and k != i), None)
+        options = [k for k in by_id.get(target, []) if k != i and k not in groups_by_guard.get(k, [])]
+        # a unit that already has a character of the other role first, then a free one
+        j = next((k for k in options if k in groups_by_guard
+                  and role_of(i) not in {role_of(c) for c in groups_by_guard[k]}), None)
+        if j is None:
+            j = next((k for k in options if k not in groups_by_guard), None)
         if j is None:
             continue
-        used.update({i, j})
-        pairs.append((i, j))
+        groups_by_guard.setdefault(j, []).append(i)
+    used = {i for j, chars in groups_by_guard.items() for i in (j, *chars)}
 
-    def role_label(i: int, j: int) -> tuple[str, str]:
-        role = (info[units[i]["unit_id"]].get("role") or "leader").capitalize()
-        bodyguard_kind = _section(info[units[j]["unit_id"]]["keywords"])
-        kind = labels["roles"].get("Battleline") if bodyguard_kind == "BATTLELINE" else None
-        return (f"{labels['roles'].get(role, role)} ({labels['roles']['Character']})",
-                labels["roles"]["Bodyguard"] + (f" ({kind})" if kind else ""))
+    def character_label(i: int) -> str:
+        role = role_of(i).capitalize()
+        return f"{labels['roles'].get(role, role)} ({labels['roles']['Character']})"
+
+    def bodyguard_label(j: int) -> str:
+        kind = labels["roles"].get("Battleline") if _section(info[units[j]["unit_id"]]["keywords"]) == "BATTLELINE" else None
+        return labels["roles"]["Bodyguard"] + (f" ({kind})" if kind else "")
 
     # The app orders attached units by their bodyguard: battleline first, then by name.
-    pairs.sort(key=lambda p: (SECTION_ORDER.index(_section(info[units[p[1]]["unit_id"]]["keywords"])),
-                              _sort_key(units[p[1]]["name"])))
+    guards = sorted(groups_by_guard, key=lambda j: (SECTION_ORDER.index(_section(info[units[j]["unit_id"]]["keywords"])),
+                                                    _sort_key(units[j]["name"])))
     sections = []
-    if pairs:
+    if guards:
         groups = []
-        for n, (i, j) in enumerate(pairs, start=1):
-            lead, guard = role_label(i, j)
+        for n, j in enumerate(guards, start=1):
+            chars = sorted(groups_by_guard[j], key=lambda i: role_of(i) != "leader")
             groups.append({"title": f"{labels['attached_unit']} {n}",
-                           "units": [unit_block(units[i], lead), unit_block(units[j], guard)]})
+                           "units": [unit_block(units[i], character_label(i)) for i in chars]
+                           + [unit_block(units[j], bodyguard_label(j))]})
         sections.append({"title": "ATTACHED UNITS", "groups": groups})
     rest: dict[str, list[dict]] = {}
     for i, u in enumerate(units):

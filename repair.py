@@ -76,11 +76,19 @@ def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict
         # claims to be attached somewhere (the model mixing up directions) is detached.
         current = u.get("attached_to")
         if mentioned and u["unit_id"] in leader_map:
-            for target in leader_map[u["unit_id"]]:
-                if target in present and target != current and target not in led:
-                    edited = copy.deepcopy(roster)
-                    edited["units"][i]["attached_to"] = target
-                    yield f"{name} now leads {unit_lookup[target]['name']}", edited
+            # Free units first; then ones that already have a leader, since a Support
+            # character may join a unit alongside its Leader (the rules check decides).
+            targets = [t for t in leader_map[u["unit_id"]] if t in present and t != current]
+            for target in sorted(targets, key=lambda t: t in led):
+                edited = copy.deepcopy(roster)
+                edited["units"][i]["attached_to"] = target
+                yield f"{name} now leads {unit_lookup[target]['name']}", edited
+        # A character that must join a unit but has none it can join: leave it out
+        # (the points are topped up afterwards).
+        if mentioned and "must attach" in problem_text and f"{u['unit_id']} is a" in problem_text:
+            edited = copy.deepcopy(roster)
+            del edited["units"][i]
+            yield f"Left out {name} (no unit in the list it can join)", edited
         if mentioned and current:
             edited = copy.deepcopy(roster)
             edited["units"][i]["attached_to"] = None
