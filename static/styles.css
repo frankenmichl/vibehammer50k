@@ -153,6 +153,14 @@ input[type="text"] {
   border: 1px solid var(--line);
 }
 
+/* Section headings inside the framed inventory list */
+.unit-list h3.inventory-section {
+  margin: 0;
+  padding: 10px 14px 6px;
+  background: var(--row);
+  border-bottom: 1px solid var(--line);
+}
+
 .unit-card {
   background: var(--row);
   padding: 12px 16px;

@@ -962,9 +962,24 @@ function render() {
     return matchesQuery && (!onlyOwned || hasModels);
   });
 
+  // In the GW app's order: characters, battleline, ...; alphabetical within a section.
+  const sectionIdx = u => APP_SECTIONS.indexOf(sectionOf(u.keywords));
+  filtered.sort((a, b) => sectionIdx(a) - sectionIdx(b) || byAppName(a.name, b.name));
+  const sectionCounts = {};
+  filtered.forEach(u => { const k = sectionOf(u.keywords); sectionCounts[k] = (sectionCounts[k] || 0) + 1; });
+  let lastSection = null;
+
   filtered.forEach(u => {
     u.builds = u.builds || [];
     const wargearHtml = (u.weapon_names && u.weapon_names.length > 0) ? buildsHtml(u) : "";
+    const section = sectionOf(u.keywords);
+    if (section !== lastSection) {
+      const heading = document.createElement("h3");
+      heading.className = "roster-section inventory-section";
+      heading.innerHTML = `${APP_SECTION_TITLES[section]} <small>${sectionCounts[section]}</small>`;
+      container.appendChild(heading);
+      lastSection = section;
+    }
 
     const card = document.createElement("div");
     card.className = "unit-card";
