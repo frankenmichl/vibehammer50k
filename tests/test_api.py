@@ -88,7 +88,7 @@ def test_prompt_contains_rules_context(client, fake_ollama):
     assert "Awakened Dynasty (3 DP)" in system
     assert "Enhancement: Enaegic Dermal Bond" in system
     assert "Battle size: strike-force" in system
-    assert "Can lead: Lokhust Destroyers (lokhust-destroyers)" in user
+    assert "Can lead: lokhust-destroyers" in user        # ids only: the names are in the list
     assert "Gauss cannon(R:24\"" in user
 
 

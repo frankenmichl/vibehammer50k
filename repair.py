@@ -15,6 +15,7 @@ it leaves fewer problems. Being short on points is not counted as a problem
 here: the autofill step tops the list up afterwards.
 """
 import copy
+import re
 from typing import Callable
 
 from autofill import UNDER_STRENGTH
@@ -65,6 +66,22 @@ def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict
             edited = copy.deepcopy(roster)
             edited["detachments"] = detachments[:j] + detachments[j + 1:]
             yield f"Dropped the detachment {det} (over the DP budget)", edited
+
+    # More copies of a datasheet than allowed ("army includes 8 eradicator-squad-...
+    # units, over the limit of 3"): keep the first ones, drop the rest in one edit
+    # (dropping one at a time wouldn't make the problem go away, so greedy would stop).
+    for unit_id, limit in re.findall(r"includes \d+ ([a-z0-9-]+) units, over the limit of (\d+)", problem_text):
+        idx = [i for i, u in enumerate(units) if isinstance(u, dict) and u.get("unit_id") == unit_id]
+        extra = set(idx[int(limit):])
+        if extra:
+            edited = copy.deepcopy(roster)
+            edited["units"] = [u for i, u in enumerate(units) if i not in extra]
+            led_ids = {x.get("unit_id") for x in edited["units"] if isinstance(x, dict)}
+            for x in edited["units"]:   # nobody leads a unit that is gone
+                if isinstance(x, dict) and x.get("attached_to") and x["attached_to"] not in led_ids:
+                    x["attached_to"] = None
+            name = unit_lookup.get(unit_id, {}).get("name", unit_id)
+            yield f"Left out {len(extra)} extra {name} (at most {limit})", edited
 
     for i, u in enumerate(units):
         if not isinstance(u, dict) or u.get("unit_id") not in unit_lookup:

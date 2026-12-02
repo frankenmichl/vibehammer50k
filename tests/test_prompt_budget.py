@@ -1,0 +1,36 @@
+"""The prompt must fit a local model's context with room for the answer and a
+retry. A 2000-point Space Marine prompt measured 21,400 tokens of 24,576, and
+the model built lists of 800-1600 points."""
+from factions import label
+from list_builder import CANDIDATE_BUDGET_CHARS, ArmyContext, _build_prompts, fit_candidates
+
+CHARS_PER_TOKEN = 2.66      # measured with the default local model
+PROMPT_TOKEN_LIMIT = 15000  # 24,576 minus the answer (4,096) and a retry
+
+
+def prompt_tokens(faction):
+    ctx = ArmyContext(faction, 2000, "shopping", None, None)
+    system, user = _build_prompts(label(faction), "Necrons", "", 2000, ctx.prompt_candidates, ctx.prompt_detachments,
+                                  ctx.prompt_enhancements, ctx.meta, core_names=[], fixed_detachments=False,
+                                  player_rules="")
+    return (len(system) + len(user)) / CHARS_PER_TOKEN, ctx.prompt_candidates
+
+
+def test_big_armies_fit():
+    for faction in ("iron-hands", "space-wolves", "astra-militarum"):
+        tokens, _ = prompt_tokens(faction)
+        assert tokens < PROMPT_TOKEN_LIMIT, faction
+
+
+def test_small_armies_keep_every_profile():
+    _, lines = prompt_tokens("necrons")
+    assert all("Weapons:" in line for line in lines if "Weapons" in line or "M" in line)
+    assert sum("Weapons:" in line for line in lines) == len(lines)
+
+
+def test_least_important_units_are_shortened_first():
+    parts = [{"full": "x" * 100, "short": "x" * 10, "priority": p} for p in (0, 1, 2, 3)]
+    lines = fit_candidates(parts, budget=320)
+    assert [len(line) for line in lines] == [100, 100, 100, 10]
+    assert sum(map(len, fit_candidates(parts, budget=0))) == 40
+    assert CANDIDATE_BUDGET_CHARS >= 20000

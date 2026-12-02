@@ -46,3 +46,14 @@ def test_gw_export_groups_leader_and_support_with_their_unit(client):
     assert [u["lines"][0] for u in group["units"]] == [
         "• Attached as: Leader (Character)", "• Attached as: Support (Character)", "• Attached as: Bodyguard"]
     assert len(out["sections"]) == 1     # nobody left over under Characters
+
+
+def test_repair_drops_copies_over_the_datasheet_limit():
+    """Seen in a real run: eight Eradicator squads (max 3) to reach the points."""
+    ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        U("captain-in-terminator-armour", is_warlord=True), U("terminator-assault-squad", 5)]
+        + [U("eradicator-squad-with-melta-rifles", 3) for _ in range(8)]}
+    fixed, notes = fix_roster(roster, ctx.validate, ctx.unit_lookup, ctx.leader_map, max_over=200)
+    assert notes == ["Left out 5 extra Eradicator Squad with melta rifles (at most 3)"]
+    assert sum(u["unit_id"] == "eradicator-squad-with-melta-rifles" for u in fixed["units"]) == 3

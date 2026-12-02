@@ -629,7 +629,7 @@ c. Every Leader leads a unit it can lead. Avoid a second copy of a support unit 
 d. Spend the remaining points on upgrades (bigger squads, enhancements) before cheap filler.
 
 STRICT RULES:
-1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts.
+1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts. Usually at most 3 units of the same datasheet: to reach the points, add different units or bigger squads, not more copies.
 2. Give every unit a weapon `loadout`: only the options you choose, with how many models take each, using only its listed Options and respecting its Limits (e.g. "max 1, 2 at 6+ models"). Write it like "2x Plasmacyte" or "3x Thunder Hammer + Storm shield, 2x Twin lightning claws"; a weapon without a number means the whole unit takes it ("Tesla carbine"). If a unit lists "Builds", only that many models can carry each glued loadout (magnetized models can carry anything).
 3. Enhancements: at most {enhancement_limit(battle_size)}, only from your chosen detachments, only on non-Epic-Hero CHARACTERs, each at most once, one per CHARACTER. Use them to fill leftover points.
 4. Exactly ONE unit marked "Warlord-eligible" has "is_warlord": true (a "Supreme Commander" in the list must be the Warlord).
@@ -717,6 +717,8 @@ class ArmyContext:
         names_by_id = {u["unit_id"]: u["name"] for u in units}
 
         unit_lookup = {}
+        candidate_parts: list[dict] = []
+        meta_text = json.dumps(meta).lower()
         # Units the player starred: the core list they want to play.
         core_ids: list[str] = []
         core_unavailable: list[str] = []
@@ -769,7 +771,7 @@ class ArmyContext:
             else:
                 gear_constraint = ""
 
-            leads = [names_by_id[b] + f" ({b})" for b in leader_map.get(u_id, []) if b in names_by_id]
+            leads = [b for b in leader_map.get(u_id, []) if b in names_by_id]   # ids: the names are in the list
             lead_str = f" | Can lead: {', '.join(leads)}" if leads else ""
             note_str = f" | Note: {inv_entry['notes']}" if inv_entry.get("notes") else ""
             if u.get("supreme_commander"):
@@ -785,10 +787,17 @@ class ArmyContext:
             w_str += f" | {opts}" if opts else ""
 
             core_str = "★ PLAYER CORE | " if is_core else ""
-            prompt_candidates.append(
-                f"- ID: {u_id} | {core_str}{u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
-                f"{stock_str}{gear_constraint}{warlord_str}{stat_str}{lead_str}{note_str}{w_str}"
-            )
+            head = (f"- ID: {u_id} | {core_str}{u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
+                    f"{stock_str}{gear_constraint}{warlord_str}")
+            # Most important first when the prompt must be shortened: the player's
+            # core, units the meta briefing names, owned units, then the rest.
+            priority = 0 if is_core else 1 if u["name"].lower() in meta_text else 2 if owned_total else 3
+            candidate_parts.append({
+                "full": f"{head}{stat_str}{lead_str}{note_str}{w_str}",
+                "short": f"{head}{lead_str}{note_str}" + (f" | {opts}" if opts else ""),
+                "priority": priority,
+            })
+        prompt_candidates = fit_candidates(candidate_parts)
 
         def validate(roster):
             if chosen_names and isinstance(roster, dict):
@@ -903,6 +912,28 @@ def _attachment_role(unit_id: str, faction_id: str) -> str:
         return dataset().effective_attachment_role(unit_id, faction_id=rules_faction(faction_id)) or "leader"
     except Exception:
         return "leader"
+
+
+# A local model's context (num_ctx 24576 tokens) must hold the prompt, the answer
+# (up to 4096 tokens) and, on a retry, the previous answer plus feedback. Beyond
+# that Ollama silently drops the start of the conversation, rules included; a
+# 2000-point Space Marine prompt measured 21,400 tokens and the model built
+# lists of 800-1600 points. About 2.7 characters per token.
+CANDIDATE_BUDGET_CHARS = 30000
+
+
+def fit_candidates(parts: list[dict], budget: int = CANDIDATE_BUDGET_CHARS) -> list[str]:
+    """Candidate lines within the budget: least important units first lose
+    their stats and weapon profiles (the model knows most units by name)."""
+    lines = [p["full"] for p in parts]
+    total = sum(map(len, lines))
+    order = sorted(range(len(parts)), key=lambda i: -parts[i]["priority"])   # least important first
+    for i in order:
+        if total <= budget:
+            break
+        total -= len(lines[i]) - len(parts[i]["short"])
+        lines[i] = parts[i]["short"]
+    return lines
 
 
 def _mixed_hint(name: str, models: int, pts: int, opts: list[dict], mix: dict) -> str:
