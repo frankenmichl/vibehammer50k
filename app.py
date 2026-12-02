@@ -22,7 +22,7 @@ from inventory import (add_custom_faction, delete_custom_faction, get_faction_mo
                        load_inventory, save_notebook, unit_builds, update_unit_inventory)
 from factions import (allows_unit, base_of, chapters_of, custom_factions, group_of, is_chapter_army, is_custom,
                       known_base, name_of, new_custom_id, rules_faction, unit_faction)
-from list_builder import explain_army_list, generate_army_list
+from list_builder import ArmyContext, explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, load_meta_guides, save_faction_meta
 from list_import import describe_list, from_newrecruit, import_list
@@ -223,11 +223,79 @@ def api_save_meta(faction_id: str, req: MetaUpdateRequest):
     return {"status": "ok"}
 
 
+# --- Manual list editor ---------------------------------------------------------
+class ValidateRequest(BaseModel):
+    faction_id: str
+    points_limit: int = Field(default=2000, ge=250, le=5000)
+    inventory_mode: Literal["battle_ready", "built", "owned", "shopping"] = "shopping"
+    force_disposition: str | None = None
+    roster: dict
+
+
+@app.post("/api/validate")
+def api_validate(req: ValidateRequest):
+    """Check a list the player edited by hand, exactly like a generated one
+    (points, sizes, detachments, enhancements, leaders, warlord, collection)."""
+    names = [str(n) for n in req.roster.get("detachments") or []]
+    ctx = ArmyContext(req.faction_id, req.points_limit, req.inventory_mode, names or None,
+                      req.force_disposition, all_units=True)
+    ok, errors, warnings, result = ctx.validate(req.roster)
+    if not req.roster.get("units"):
+        errors = ["The list is still empty: add units with ＋ Add unit."]  # the model-facing text says 'array'
+    result.update(valid=ok, errors=errors, warnings=warnings, attempts=None, autofill=[], edited=True)
+    return ctx.finish(result)
+
+
+@app.get("/api/editor-options/{faction_id}")
+def api_editor_options(faction_id: str):
+    """What the editor offers per unit: legal squad sizes with their points,
+    Warlord eligibility, which units it may lead; and the enhancements."""
+    ctx = ArmyContext(faction_id, 2000, "shopping", all_units=True)
+    units = {}
+    for uid, u in ctx.unit_lookup.items():
+        tiers = [o for o in u["point_options"] if o.get("unit_count_min", 1) <= 1]
+        units[uid] = {
+            "name": u["name"],
+            "keywords": u["keywords"],
+            "sizes": sorted({n for o in tiers for n in range(o["models_min"], o["models"] + 1)}),
+            "tiers": [{"min": o["models_min"], "max": o["models"], "points": o["points"]} for o in tiers],
+            "warlord_eligible": bool(u.get("warlord_eligible")),
+            "leads": [b for b in ctx.leader_map.get(uid, []) if b in ctx.unit_lookup],
+        }
+    return {
+        "units": units,
+        "enhancements": [{"name": e["name"], "points": e["points"], "detachment": e["detachment"],
+                          "restrictions": e.get("restrictions", "")} for e in ctx.enhancements],
+    }
+
+
 # --- Saved lists ---------------------------------------------------------------
 class ListUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=80)
     pinned: bool | None = None
     explanation: dict | None = None
+
+
+class SaveListRequest(BaseModel):
+    faction_id: str
+    opponent_faction: str | None = None
+    points_limit: int | None = None
+    inventory_mode: str | None = None
+    edited_from: str | None = None   # the saved list this edit started from
+    name: str = Field(default="", max_length=80)
+    result: dict
+
+
+@app.post("/api/lists")
+def api_save_list(req: SaveListRequest):
+    """Keep a list made or edited by hand, as a new entry (the original stays)."""
+    params = {**req.model_dump(exclude={"result", "name"}), "model": "manual"}
+    list_id = saved_lists.save_list(params, req.result)
+    if list_id is None:
+        raise HTTPException(status_code=400, detail="An empty list can't be saved.")
+    if req.name:
+        saved_lists.update_list(list_id, {"name": req.name})
+    return saved_lists._summary(saved_lists.get_list(list_id))
 
 
 @app.get("/api/lists")

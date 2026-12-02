@@ -527,6 +527,164 @@ details.form-section[open] > summary {
   margin-bottom: 4px;
 }
 
+/* --- List editor ---------------------------------------------------------------- */
+.edit-status {
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+
+.edit-actions {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.edit-actions .primary-btn {
+  width: auto;
+  margin: 0;
+  padding: 8px 14px;
+}
+
+.edit-cards {
+  display: grid;
+  gap: 10px;
+}
+
+.edit-card {
+  background: var(--row);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.edit-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.edit-top strong {
+  flex: 1;
+}
+
+.edit-pts {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.edit-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+  min-width: 3.5rem;
+}
+
+.edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.edit-field select, .edit-field input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+button.step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.add-unit-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  font-size: 0.95rem;
+}
+
+/* Unit picker */
+dialog#unit-picker {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  width: min(560px, calc(100vw - 32px));
+  max-height: 85vh;
+}
+
+dialog#unit-picker::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.picker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.picker-head h3 {
+  margin: 0;
+}
+
+dialog#unit-picker input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+}
+
+.picker-list {
+  margin-top: 10px;
+  max-height: 55vh;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  -webkit-overflow-scrolling: touch;
+}
+
+button.picker-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--row);
+  color: var(--text);
+  border: none;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.picker-row:nth-child(even) {
+  background: var(--row-alt);
+}
+
+button.picker-row:active {
+  background: var(--accent);
+}
+
+.picker-name {
+  display: block;
+  font-weight: 600;
+}
+
+.picker-meta {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 /* --- Opponent's list import -------------------------------------------------- */
 .list-import-row {
   display: flex;
@@ -546,8 +704,10 @@ details.form-section[open] > summary {
 }
 
 /* --- Saved lists -------------------------------------------------------------- */
-.saved-lists-btn {
-  width: 100%;
+.list-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
   margin-top: 8px;
 }
 

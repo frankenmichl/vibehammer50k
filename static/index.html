@@ -179,7 +179,10 @@
           <button class="copy-btn" id="save-meta-btn" style="width:100%;">💾 Save Meta Briefing</button>
         </details>
         <button class="primary-btn" id="generate-btn">✨ Generate Optimal List</button>
-        <button class="copy-btn saved-lists-btn" id="saved-lists-btn" title="Every generated list is kept here">📜 Saved lists</button>
+        <div class="list-buttons">
+          <button class="copy-btn" id="saved-lists-btn" title="Every generated list is kept here">📜 Saved lists</button>
+          <button class="copy-btn" id="new-list-btn" title="Build a list yourself, no AI needed">📝 New list</button>
+        </div>
       </div>
 
       <div class="panel-box" id="roster-output">
@@ -236,6 +239,16 @@
     </section>
   </div>
 </div>
+
+<dialog id="unit-picker">
+  <div class="picker-head">
+    <h3>Add a unit</h3>
+    <button class="copy-btn" id="picker-close">Close</button>
+  </div>
+  <input type="text" id="picker-search" placeholder="Search units or keywords…" autocomplete="off">
+  <label class="mag"><input type="checkbox" id="picker-owned"> Only units I own</label>
+  <div id="picker-list" class="picker-list"></div>
+</dialog>
 
 <dialog id="new-army-dialog">
   <form method="dialog" id="new-army-form">

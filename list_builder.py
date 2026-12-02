@@ -609,6 +609,235 @@ STRICT RULES:
     return system_prompt, user_prompt
 
 
+class ArmyContext:
+    """Everything needed to check and describe a list for one army: its units,
+    detachments, enhancements, collection and meta, plus the checks themselves
+    (validate, finish, ...). The AI list builder and the manual list editor use
+    the same context, so a list is judged the same way however it was made.
+
+    all_units=True (the editor) offers every unit the army may field, not only
+    what the collection mode allows; the stock check then reports what's missing.
+    """
+
+    def __init__(self, faction_id: str, points_limit: int, inventory_mode: str,
+                 detachment_choice: list[str] | None = None, disposition_choice: str | None = None,
+                 all_units: bool = False):
+        if inventory_mode not in INVENTORY_MODES:
+            raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
+
+        # A chapter (Blood Angels...) uses the Astartes units and meta but its own
+        # detachments and collection, and the rules engine checks it as that chapter.
+        units = fetch_units_for_faction(unit_faction(faction_id))
+        if not units:
+            raise HTTPException(status_code=404, detail="No units found for this faction.")
+        # Own armies play with their base's detachments and rules, but keep their
+        # own collection and (if saved) meta briefing.
+        rules_id = rules_faction(faction_id)
+        detachments = fetch_detachments_for_faction(rules_id)
+        enhancements = fetch_enhancements_for_faction(rules_id)
+
+        # The player may fix the detachments (and Force Disposition) instead of
+        # letting the model pick: then the model only sees those, and they are enforced.
+        chosen_names: list[str] = []
+        if detachment_choice:
+            by_name = {d["name"]: d for d in detachments}
+            unknown = [n for n in detachment_choice if n not in by_name]
+            if unknown:
+                raise HTTPException(status_code=400, detail=f"Unknown detachment(s) for {label(faction_id)}: {', '.join(unknown)}.")
+            chosen = [by_name[n] for n in dict.fromkeys(detachment_choice)]
+            dp = sum(d["detachment_points"] or 0 for d in chosen)
+            budget = detachment_budget(battle_size_for(points_limit))
+            if dp > budget:
+                raise HTTPException(status_code=400, detail=f"The chosen detachments cost {dp} DP, but {points_limit} pts allow {budget} DP.")
+            chosen_names = [d["name"] for d in chosen]
+            chosen_ids = {d["id"] for d in chosen}
+            prompt_detachments = chosen
+            prompt_enhancements = [e for e in enhancements if e["detachment_id"] in chosen_ids]
+        else:
+            prompt_detachments, prompt_enhancements = detachments, enhancements
+        leader_map = fetch_leader_attachments()
+
+        inv = load_inventory()
+        faction_inv = inv.get("factions", {}).get(faction_id, {}).get("units", [])
+        inv_full_lookup = {u["unit_id"]: u for u in faction_inv}
+
+        meta = get_faction_meta(faction_id)
+        avoid_lower = [a.split("(")[0].strip().lower() for a in meta.get("avoid_units", [])]
+        names_by_id = {u["unit_id"]: u["name"] for u in units}
+
+        unit_lookup = {}
+        # Units the player starred: the core list they want to play.
+        core_ids: list[str] = []
+        core_unavailable: list[str] = []
+        prompt_candidates = []
+        total_available_pool_points = 0
+
+        for u in units:
+            opts = u["point_options"]
+            # Chapter-only units (e.g. Ultramarines) only for that chapter.
+            if not opts or not allows_unit(faction_id, u["restricted_to"]):
+                continue
+            u_id = u["unit_id"]
+            inv_entry = inv_full_lookup.get(u_id, {})
+            models = inv_entry.get("models", {})
+            avail = available_models(models, inventory_mode)
+            min_squad = opts[0]["models_min"]
+
+            is_core = bool(inv_entry.get("core"))
+            if not all_units and inventory_mode != "shopping" and avail < min_squad:
+                if is_core:
+                    core_unavailable.append(u["name"])
+                continue
+            if not all_units and inventory_mode == "shopping" and not is_core and any(a and a in u["name"].lower() for a in avoid_lower):
+                continue
+            unit_lookup[u_id] = u
+            if is_core:
+                core_ids.append(u_id)
+
+            if inventory_mode == "shopping":
+                total_available_pool_points = 99999
+            else:
+                total_available_pool_points += (avail // min_squad) * opts[0]["points"]
+
+            pts_parts = []
+            for o in opts:
+                size = str(o["models"]) if o["models_min"] == o["models"] else f"{o['models_min']}-{o['models']}"
+                copy = f" (from copy #{o['unit_count_min']})" if o["unit_count_min"] > 1 else ""
+                pts_parts.append(f"{size} models = {o['points']} pts{copy}")
+            owned_total = sum(models.get(k, 0) for k in ("battle_ready", "built", "owned"))
+            stock_str = f"Available: {avail}" if inventory_mode != "shopping" else f"Owned: {owned_total}"
+
+            builds = unit_builds(inv_entry)
+            if builds and inventory_mode in ("battle_ready", "built"):
+                unrecorded = max(0, avail - sum(g["count"] for g in builds))
+                extra = f", {unrecorded}x any loadout" if unrecorded else ""
+                gear_constraint = f" | Builds (models are glued, loadout must match): {describe_builds(builds)}{extra}"
+            else:
+                gear_constraint = ""
+
+            leads = [names_by_id[b] + f" ({b})" for b in leader_map.get(u_id, []) if b in names_by_id]
+            lead_str = f" | Can lead: {', '.join(leads)}" if leads else ""
+            note_str = f" | Note: {inv_entry['notes']}" if inv_entry.get("notes") else ""
+            if u.get("supreme_commander"):
+                warlord_str = " | Warlord-eligible, Supreme Commander"
+            elif u.get("warlord_eligible"):
+                warlord_str = " | Warlord-eligible"
+            else:
+                warlord_str = ""
+            stat_str = f" | {u['stats']}" if u["stats"] else ""
+            w_str = f" | Weapons: {', '.join(u['weapons'][:6])}" if u["weapons"] else ""
+
+            core_str = "★ PLAYER CORE | " if is_core else ""
+            prompt_candidates.append(
+                f"- ID: {u_id} | {core_str}{u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
+                f"{stock_str}{gear_constraint}{warlord_str}{stat_str}{lead_str}{note_str}{w_str}"
+            )
+
+        def validate(roster):
+            if chosen_names and isinstance(roster, dict):
+                roster = {**roster, "detachments": chosen_names}  # the player's choice wins
+            return validate_and_price_roster(
+                roster, rules_id, unit_lookup, detachments, enhancements, inv_full_lookup,
+                points_limit, inventory_mode, total_available_pool_points, leader_map, disposition_choice,
+            )
+
+        # The top-up prefers the player's core, then the faction's most-taken units.
+        staples = core_ids + [s for s in meta_staples(meta, unit_lookup) if s not in core_ids]
+        avoid_ids = {uid for uid, u in unit_lookup.items()
+                     if uid not in core_ids and any(a and a in u["name"].lower() for a in avoid_lower)}
+
+        def missing_core(result):
+            present = {u["unit_id"] for u in result.get("units", [])}
+            return [c for c in core_ids if c not in present]
+
+        def idle_leaders(result):
+            """Leaders that lead nobody although a unit they could lead is in the
+            list without a leader, e.g. a lone Lokhust Lord next to his Destroyers."""
+            units = result.get("units", [])
+            present = {u["unit_id"] for u in units}
+            led = {u["attached_to"] for u in units if u.get("attached_to")}
+            idle = []
+            for u in units:
+                if u.get("attached_to"):
+                    continue
+                options = [b for b in leader_map.get(u["unit_id"], []) if b in present and b not in led]
+                if options:
+                    idle.append((u["name"], [unit_lookup[b]["name"] for b in options if b in unit_lookup]))
+            return idle
+
+        def shortcomings(result):
+            """What makes a legal list worse than it should be, as model feedback."""
+            issues = []
+            missing = missing_core(result)
+            if missing:
+                names = ", ".join(f"{unit_lookup[c]['name']} ({c})" for c in missing)
+                issues.append(f"It leaves out the player's core units: {names}. Include ALL of them "
+                              "(drop or shrink other units to make room).")
+            for leader, options in idle_leaders(result):
+                issues.append(f"{leader} leads no unit, although {' / '.join(options)} is in the list without "
+                              "a leader. Attach it (set attached_to on the leader), or replace it with something useful.")
+            return issues
+
+        def badness(result):
+            return 10 * len(missing_core(result)) + len(idle_leaders(result))
+
+        meta_rank = {name: i + 1 for i, name in enumerate(meta_ranking(meta))}
+        preferred_dets = [d.split(" (")[0].strip() for d in meta.get("preferred_detachments", [])]
+
+        def stock_status(result):
+            """Where each unit comes from in the collection, copies of a datasheet in turn."""
+            used: dict[str, int] = {}
+            for u in result.get("units", []):
+                m = inv_full_lookup.get(u["unit_id"], {}).get("models", {})
+                ready, built, owned = m.get("battle_ready", 0), m.get("built", 0), m.get("owned", 0)
+                start = used.get(u["unit_id"], 0)
+                end = start + u["models"]
+                used[u["unit_id"]] = end
+                if end <= ready:
+                    u["stock"] = "painted"
+                elif end <= ready + built:
+                    u["stock"] = "built"
+                elif end <= ready + built + owned:
+                    u["stock"] = "sprue"
+                elif start < ready + built + owned:
+                    u["stock"] = "partial"  # some models owned, the rest still to buy
+                else:
+                    u["stock"] = "buy"
+
+        def explain(result):
+            """Facts the app knows for sure, shown next to the model's own reasons."""
+            units = result.get("units", [])
+            for u in units:
+                u["core"] = u["unit_id"] in core_ids
+                u["meta_rank"] = meta_rank.get(u["name"])
+            stock_status(result)
+            dets = " + ".join(d["name"] for d in result.get("detachments", []))
+            result["detachment_meta_rank"] = preferred_dets.index(dets) + 1 if dets in preferred_dets else None
+            result["summary"] = {
+                "units": len(units),
+                # Each unit counts once: core > added by the app > meta pick > the model's own choice.
+                "core": sum(1 for u in units if u["core"]),
+                "auto": sum(1 for u in units if u.get("auto") and not u["core"]),
+                "meta": sum(1 for u in units if u["meta_rank"] and not u["core"] and not u.get("auto")),
+                "other": sum(1 for u in units if not u["core"] and not u.get("auto") and not u["meta_rank"]),
+            }
+
+        def finish(result):
+            """Mark core units and warn about what the list still lacks."""
+            explain(result)
+            notes = [f"Core unit {unit_lookup[c]['name']} is not in the list." for c in missing_core(result)]
+            notes += [f"Core unit {n} can't be used in '{inventory_mode}' mode: not enough models." for n in core_unavailable]
+            notes += [f"{leader} leads no unit, but could lead {' / '.join(options)}."
+                      for leader, options in idle_leaders(result)]
+            result["warnings"] = notes + list(result.get("warnings") or [])
+            return result
+
+        # Expose everything built above (data and the check functions) as attributes.
+        for name, value in list(locals().items()):
+            if name != "self":
+                setattr(self, name, value)
+
+
 async def generate_army_list(
     provider: str,
     llm_url: str,
@@ -630,116 +859,10 @@ async def generate_army_list(
         if progress:
             progress(event)
 
-    if inventory_mode not in INVENTORY_MODES:
-        raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
-
-    # A chapter (Blood Angels...) uses the Astartes units and meta but its own
-    # detachments and collection, and the rules engine checks it as that chapter.
-    units = fetch_units_for_faction(unit_faction(faction_id))
-    if not units:
-        raise HTTPException(status_code=404, detail="No units found for this faction.")
-    # Own armies play with their base's detachments and rules, but keep their
-    # own collection and (if saved) meta briefing.
-    rules_id = rules_faction(faction_id)
-    detachments = fetch_detachments_for_faction(rules_id)
-    enhancements = fetch_enhancements_for_faction(rules_id)
-
-    # The player may fix the detachments (and Force Disposition) instead of
-    # letting the model pick: then the model only sees those, and they are enforced.
-    chosen_names: list[str] = []
-    if detachment_choice:
-        by_name = {d["name"]: d for d in detachments}
-        unknown = [n for n in detachment_choice if n not in by_name]
-        if unknown:
-            raise HTTPException(status_code=400, detail=f"Unknown detachment(s) for {label(faction_id)}: {', '.join(unknown)}.")
-        chosen = [by_name[n] for n in dict.fromkeys(detachment_choice)]
-        dp = sum(d["detachment_points"] or 0 for d in chosen)
-        budget = detachment_budget(battle_size_for(points_limit))
-        if dp > budget:
-            raise HTTPException(status_code=400, detail=f"The chosen detachments cost {dp} DP, but {points_limit} pts allow {budget} DP.")
-        chosen_names = [d["name"] for d in chosen]
-        chosen_ids = {d["id"] for d in chosen}
-        prompt_detachments = chosen
-        prompt_enhancements = [e for e in enhancements if e["detachment_id"] in chosen_ids]
-    else:
-        prompt_detachments, prompt_enhancements = detachments, enhancements
-    leader_map = fetch_leader_attachments()
-
-    inv = load_inventory()
-    faction_inv = inv.get("factions", {}).get(faction_id, {}).get("units", [])
-    inv_full_lookup = {u["unit_id"]: u for u in faction_inv}
-
-    meta = get_faction_meta(faction_id)
-    avoid_lower = [a.split("(")[0].strip().lower() for a in meta.get("avoid_units", [])]
-    names_by_id = {u["unit_id"]: u["name"] for u in units}
-
-    unit_lookup = {}
-    # Units the player starred: the core list they want to play.
-    core_ids: list[str] = []
-    core_unavailable: list[str] = []
-    prompt_candidates = []
-    total_available_pool_points = 0
-
-    for u in units:
-        opts = u["point_options"]
-        # Chapter-only units (e.g. Ultramarines) only for that chapter.
-        if not opts or not allows_unit(faction_id, u["restricted_to"]):
-            continue
-        u_id = u["unit_id"]
-        inv_entry = inv_full_lookup.get(u_id, {})
-        models = inv_entry.get("models", {})
-        avail = available_models(models, inventory_mode)
-        min_squad = opts[0]["models_min"]
-
-        is_core = bool(inv_entry.get("core"))
-        if inventory_mode != "shopping" and avail < min_squad:
-            if is_core:
-                core_unavailable.append(u["name"])
-            continue
-        if inventory_mode == "shopping" and not is_core and any(a and a in u["name"].lower() for a in avoid_lower):
-            continue
-        unit_lookup[u_id] = u
-        if is_core:
-            core_ids.append(u_id)
-
-        if inventory_mode == "shopping":
-            total_available_pool_points = 99999
-        else:
-            total_available_pool_points += (avail // min_squad) * opts[0]["points"]
-
-        pts_parts = []
-        for o in opts:
-            size = str(o["models"]) if o["models_min"] == o["models"] else f"{o['models_min']}-{o['models']}"
-            copy = f" (from copy #{o['unit_count_min']})" if o["unit_count_min"] > 1 else ""
-            pts_parts.append(f"{size} models = {o['points']} pts{copy}")
-        owned_total = sum(models.get(k, 0) for k in ("battle_ready", "built", "owned"))
-        stock_str = f"Available: {avail}" if inventory_mode != "shopping" else f"Owned: {owned_total}"
-
-        builds = unit_builds(inv_entry)
-        if builds and inventory_mode in ("battle_ready", "built"):
-            unrecorded = max(0, avail - sum(g["count"] for g in builds))
-            extra = f", {unrecorded}x any loadout" if unrecorded else ""
-            gear_constraint = f" | Builds (models are glued, loadout must match): {describe_builds(builds)}{extra}"
-        else:
-            gear_constraint = ""
-
-        leads = [names_by_id[b] + f" ({b})" for b in leader_map.get(u_id, []) if b in names_by_id]
-        lead_str = f" | Can lead: {', '.join(leads)}" if leads else ""
-        note_str = f" | Note: {inv_entry['notes']}" if inv_entry.get("notes") else ""
-        if u.get("supreme_commander"):
-            warlord_str = " | Warlord-eligible, Supreme Commander"
-        elif u.get("warlord_eligible"):
-            warlord_str = " | Warlord-eligible"
-        else:
-            warlord_str = ""
-        stat_str = f" | {u['stats']}" if u["stats"] else ""
-        w_str = f" | Weapons: {', '.join(u['weapons'][:6])}" if u["weapons"] else ""
-
-        core_str = "★ PLAYER CORE | " if is_core else ""
-        prompt_candidates.append(
-            f"- ID: {u_id} | {core_str}{u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
-            f"{stock_str}{gear_constraint}{warlord_str}{stat_str}{lead_str}{note_str}{w_str}"
-        )
+    ctx = ArmyContext(faction_id, points_limit, inventory_mode, detachment_choice, disposition_choice)
+    unit_lookup, enhancements, leader_map, meta = ctx.unit_lookup, ctx.enhancements, ctx.leader_map, ctx.meta
+    prompt_candidates, core_ids, chosen_names = ctx.prompt_candidates, ctx.core_ids, ctx.chosen_names
+    prompt_detachments, prompt_enhancements = ctx.prompt_detachments, ctx.prompt_enhancements
 
     if not prompt_candidates:
         raise HTTPException(
@@ -762,104 +885,8 @@ async def generate_army_list(
     # which then silently drops the system prompt with all the rules.
     history: list[dict] = []
 
-    def validate(roster):
-        if chosen_names and isinstance(roster, dict):
-            roster = {**roster, "detachments": chosen_names}  # the player's choice wins
-        return validate_and_price_roster(
-            roster, rules_id, unit_lookup, detachments, enhancements, inv_full_lookup,
-            points_limit, inventory_mode, total_available_pool_points, leader_map, disposition_choice,
-        )
-
-    # The top-up prefers the player's core, then the faction's most-taken units.
-    staples = core_ids + [s for s in meta_staples(meta, unit_lookup) if s not in core_ids]
-    avoid_ids = {uid for uid, u in unit_lookup.items()
-                 if uid not in core_ids and any(a and a in u["name"].lower() for a in avoid_lower)}
-
-    def missing_core(result):
-        present = {u["unit_id"] for u in result.get("units", [])}
-        return [c for c in core_ids if c not in present]
-
-    def idle_leaders(result):
-        """Leaders that lead nobody although a unit they could lead is in the
-        list without a leader, e.g. a lone Lokhust Lord next to his Destroyers."""
-        units = result.get("units", [])
-        present = {u["unit_id"] for u in units}
-        led = {u["attached_to"] for u in units if u.get("attached_to")}
-        idle = []
-        for u in units:
-            if u.get("attached_to"):
-                continue
-            options = [b for b in leader_map.get(u["unit_id"], []) if b in present and b not in led]
-            if options:
-                idle.append((u["name"], [unit_lookup[b]["name"] for b in options if b in unit_lookup]))
-        return idle
-
-    def shortcomings(result):
-        """What makes a legal list worse than it should be, as model feedback."""
-        issues = []
-        missing = missing_core(result)
-        if missing:
-            names = ", ".join(f"{unit_lookup[c]['name']} ({c})" for c in missing)
-            issues.append(f"It leaves out the player's core units: {names}. Include ALL of them "
-                          "(drop or shrink other units to make room).")
-        for leader, options in idle_leaders(result):
-            issues.append(f"{leader} leads no unit, although {' / '.join(options)} is in the list without "
-                          "a leader. Attach it (set attached_to on the leader), or replace it with something useful.")
-        return issues
-
-    def badness(result):
-        return 10 * len(missing_core(result)) + len(idle_leaders(result))
-
-    meta_rank = {name: i + 1 for i, name in enumerate(meta_ranking(meta))}
-    preferred_dets = [d.split(" (")[0].strip() for d in meta.get("preferred_detachments", [])]
-
-    def stock_status(result):
-        """Where each unit comes from in the collection, copies of a datasheet in turn."""
-        used: dict[str, int] = {}
-        for u in result.get("units", []):
-            m = inv_full_lookup.get(u["unit_id"], {}).get("models", {})
-            ready, built, owned = m.get("battle_ready", 0), m.get("built", 0), m.get("owned", 0)
-            start = used.get(u["unit_id"], 0)
-            end = start + u["models"]
-            used[u["unit_id"]] = end
-            if end <= ready:
-                u["stock"] = "painted"
-            elif end <= ready + built:
-                u["stock"] = "built"
-            elif end <= ready + built + owned:
-                u["stock"] = "sprue"
-            elif start < ready + built + owned:
-                u["stock"] = "partial"  # some models owned, the rest still to buy
-            else:
-                u["stock"] = "buy"
-
-    def explain(result):
-        """Facts the app knows for sure, shown next to the model's own reasons."""
-        units = result.get("units", [])
-        for u in units:
-            u["core"] = u["unit_id"] in core_ids
-            u["meta_rank"] = meta_rank.get(u["name"])
-        stock_status(result)
-        dets = " + ".join(d["name"] for d in result.get("detachments", []))
-        result["detachment_meta_rank"] = preferred_dets.index(dets) + 1 if dets in preferred_dets else None
-        result["summary"] = {
-            "units": len(units),
-            # Each unit counts once: core > added by the app > meta pick > the model's own choice.
-            "core": sum(1 for u in units if u["core"]),
-            "auto": sum(1 for u in units if u.get("auto") and not u["core"]),
-            "meta": sum(1 for u in units if u["meta_rank"] and not u["core"] and not u.get("auto")),
-            "other": sum(1 for u in units if not u["core"] and not u.get("auto") and not u["meta_rank"]),
-        }
-
-    def finish(result):
-        """Mark core units and warn about what the list still lacks."""
-        explain(result)
-        notes = [f"Core unit {unit_lookup[c]['name']} is not in the list." for c in missing_core(result)]
-        notes += [f"Core unit {n} can't be used in '{inventory_mode}' mode: not enough models." for n in core_unavailable]
-        notes += [f"{leader} leads no unit, but could lead {' / '.join(options)}."
-                  for leader, options in idle_leaders(result)]
-        result["warnings"] = notes + list(result.get("warnings") or [])
-        return result
+    validate, finish, shortcomings, badness = ctx.validate, ctx.finish, ctx.shortcomings, ctx.badness
+    staples, avoid_ids = ctx.staples, ctx.avoid_ids
 
     def try_autofill(roster, attempt):
         filled = autofill(roster, validate, unit_lookup, enhancements, staples, avoid_ids)

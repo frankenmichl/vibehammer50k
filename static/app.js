@@ -1055,6 +1055,7 @@ async function openSavedList(id) {
     think: document.getElementById("ollama-think").checked,
     model: document.getElementById("ollama-model").value,
     faction_id: entry.faction_id, opponent_faction: entry.opponent_faction,
+    inventory_mode: entry.inventory_mode || "shopping",
   };
   currentSaved = { id: entry.id, name: entry.name, pinned: entry.pinned, created: entry.created };
   renderRoster({ ...entry.result, explanation: entry.explanation }, out);
@@ -1092,6 +1093,341 @@ document.getElementById("roster-output").addEventListener("click", async e => {
   }
 });
 
+// --- Manual editing of a list ------------------------------------------------------
+// The app checks every change with the same rules as generated lists
+// (/api/validate); no AI involved. Saving keeps the edit as a new list.
+let editState = null;
+const editorOptionsCache = {};
+
+async function editorOptions(factionId) {
+  if (!editorOptionsCache[factionId]) {
+    editorOptionsCache[factionId] = await (await fetch("/api/editor-options/" + encodeURIComponent(factionId))).json();
+  }
+  return editorOptionsCache[factionId];
+}
+
+function rosterFromResult(r) {
+  return {
+    detachments: (r.detachments || []).map(d => d.name),
+    units: (r.units || []).map(u => ({
+      unit_id: u.unit_id, models: u.models, is_warlord: !!u.is_warlord,
+      enhancement: u.enhancement ? u.enhancement.name : null,
+      attached_to: u.attached_to || null, loadout: u.loadout || "", role: u.role || "",
+    })),
+  };
+}
+
+async function startEditing() {
+  if (!lastGeneratedRoster || !lastGenerateParams) return;
+  const out = document.getElementById("roster-output");
+  let options;
+  try {
+    options = await editorOptions(lastGenerateParams.faction_id);
+  } catch (err) {
+    alert("Could not load the editor: " + err.message);
+    return;
+  }
+  editState = {
+    factionId: lastGenerateParams.faction_id,
+    opponent: lastGenerateParams.opponent_faction,
+    inventoryMode: lastGenerateParams.inventory_mode || "shopping",
+    pointsLimit: lastGeneratedRoster.points_limit || 2000,
+    disposition: lastGeneratedRoster.force_disposition || null,
+    original: lastGeneratedRoster,
+    editedFrom: currentSaved ? currentSaved.id : null,
+    roster: rosterFromResult(lastGeneratedRoster),
+    result: lastGeneratedRoster,
+    options,
+    timer: null,
+  };
+  renderEditor(out);
+  validateEdit();
+}
+
+function editCardHtml(u, i) {
+  const opt = editState.options.units[u.unit_id] || { name: u.unit_id, sizes: [u.models], leads: [], keywords: "" };
+  const isCharacter = /character/i.test(opt.keywords || "");
+  const enhs = editState.options.enhancements.filter(e => editState.roster.detachments.includes(e.detachment));
+  const leadTargets = [...new Set(editState.roster.units.map(x => x.unit_id))]
+    .filter(id => (opt.leads || []).includes(id));
+  const sizeIdx = opt.sizes.indexOf(u.models);
+  return `
+    <article class="edit-card" data-i="${i}">
+      <div class="edit-top">
+        <strong>${esc(opt.name)}</strong>
+        <span class="edit-pts" data-pts="${i}"></span>
+        <button class="copy-btn edit-remove" data-act="remove" title="Remove this unit">✕</button>
+      </div>
+      <div class="edit-row">
+        <span class="edit-label">Models</span>
+        <button class="step-btn" data-act="smaller" ${sizeIdx <= 0 ? "disabled" : ""}>−</button>
+        <span class="count-val">${esc(u.models)}</span>
+        <button class="step-btn" data-act="bigger" ${sizeIdx < 0 || sizeIdx >= opt.sizes.length - 1 ? "disabled" : ""}>+</button>
+        ${opt.warlord_eligible ? `<button class="chip${u.is_warlord ? " active" : ""}" data-act="warlord">👑 Warlord</button>` : ""}
+      </div>
+      ${isCharacter && enhs.length ? `
+        <label class="edit-field">Enhancement
+          <select data-act="enhancement">
+            <option value="">— none —</option>
+            ${enhs.map(e => `<option value="${esc(e.name)}" ${u.enhancement === e.name ? "selected" : ""}>${esc(e.name)} (+${e.points})${e.restrictions ? ` · only ${esc(e.restrictions)}` : ""}</option>`).join("")}
+          </select>
+        </label>` : ""}
+      ${leadTargets.length || u.attached_to ? `
+        <label class="edit-field">Leads
+          <select data-act="lead">
+            <option value="">— nobody —</option>
+            ${leadTargets.map(id => `<option value="${esc(id)}" ${u.attached_to === id ? "selected" : ""}>${esc((editState.options.units[id] || {}).name || id)}</option>`).join("")}
+          </select>
+        </label>` : ""}
+      <label class="edit-field">Wargear
+        <input type="text" data-act="loadout" value="${esc(u.loadout)}" placeholder="e.g. Gauss cannon">
+      </label>
+    </article>`;
+}
+
+function renderEditor(out) {
+  out.innerHTML = `
+    <div class="roster-header">
+      <div>
+        <h2 style="margin:0; font-size:1.2rem;">✏️ Editing: ${esc(editState.roster.detachments.join(" + ") || "no detachment")}</h2>
+        <div id="edit-status" class="edit-status">Checking…</div>
+      </div>
+      <div class="edit-actions">
+        <button class="primary-btn" id="edit-save">💾 Save as new list</button>
+        <button class="copy-btn" id="edit-cancel">Cancel</button>
+      </div>
+    </div>
+    <div id="edit-problems"></div>
+    <div class="edit-cards">${editState.roster.units.map(editCardHtml).join("")}</div>
+    <button class="copy-btn add-unit-btn" id="add-unit-btn">＋ Add unit</button>`;
+}
+
+// --- Adding units: a searchable picker with the collection status ------------
+let pickerUnits = [];
+
+async function openUnitPicker() {
+  const dialog = document.getElementById("unit-picker");
+  try {
+    // Units of this army with the player's counts (the same data as the inventory).
+    pickerUnits = await (await fetch("/api/units/" + encodeURIComponent(editState.factionId))).json();
+  } catch (err) {
+    alert("Could not load the units: " + err.message);
+    return;
+  }
+  pickerUnits = pickerUnits.filter(u => editState.options.units[u.unit_id]);  // the units the army may field
+  document.getElementById("picker-search").value = "";
+  renderPicker();
+  dialog.showModal();
+}
+
+function pickerStock(u) {
+  const parts = [];
+  if (u.battle_ready) parts.push(`${u.battle_ready} battle ready`);
+  if (u.built) parts.push(`${u.built} built`);
+  if (u.owned) parts.push(`${u.owned} on sprue`);
+  return parts.join(", ");
+}
+
+function renderPicker() {
+  const q = document.getElementById("picker-search").value.toLowerCase();
+  const onlyOwned = document.getElementById("picker-owned").checked;
+  const owned = u => u.battle_ready + u.built + u.owned;
+  const rows = pickerUnits
+    .filter(u => (!q || u.name.toLowerCase().includes(q) || (u.keywords || "").toLowerCase().includes(q))
+      && (!onlyOwned || owned(u) > 0))
+    .sort((a, b) => (owned(b) > 0) - (owned(a) > 0) || a.name.localeCompare(b.name));
+  document.getElementById("picker-list").innerHTML = rows.length ? rows.map(u => `
+    <button class="picker-row" data-add="${esc(u.unit_id)}">
+      <span class="picker-name">${u.core ? "★ " : ""}${esc(u.name)}</span>
+      <span class="picker-meta">${esc(shortPoints(u.points))}${pickerStock(u) ? " · " + esc(pickerStock(u)) : ""}</span>
+    </button>`).join("") : `<p class="data-note">No units match.</p>`;
+}
+
+function addUnit(unitId) {
+  const opt = editState.options.units[unitId];
+  editState.roster.units.push({
+    unit_id: unitId, models: opt.sizes[0], is_warlord: false,
+    enhancement: null, attached_to: null, loadout: "", role: "",
+  });
+  document.getElementById("unit-picker").close();
+  rerenderEditCards();
+  // Show the new card.
+  const cards = document.querySelectorAll(".edit-card");
+  if (cards.length) cards[cards.length - 1].scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+document.getElementById("picker-search").addEventListener("input", renderPicker);
+document.getElementById("picker-owned").addEventListener("change", renderPicker);
+document.getElementById("picker-close").addEventListener("click", () => document.getElementById("unit-picker").close());
+document.getElementById("picker-list").addEventListener("click", e => {
+  const row = e.target.closest("[data-add]");
+  if (row) addUnit(row.dataset.add);
+});
+
+// --- Starting an empty list from the army setup ----------------------------------
+async function startNewList() {
+  const factionId = document.getElementById("builder-faction").value;
+  const out = document.getElementById("roster-output");
+  if (!chosenDetachments.length) {
+    out.innerHTML = `<div class="gap-box">📝 To build a list yourself, first pick its detachments in
+      <strong>Army setup</strong> (step 2). "Let the AI choose" only applies to generated lists.</div>`;
+    document.querySelector(".army-setup").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  let options;
+  try {
+    options = await editorOptions(factionId);
+  } catch (err) {
+    out.innerHTML = `<div class="warn-box">Could not load the editor: ${esc(err.message)}</div>`;
+    return;
+  }
+  lastGenerateParams = {
+    provider: currentProvider(), ollama_url: currentLlmUrl(),
+    think: document.getElementById("ollama-think").checked,
+    model: document.getElementById("ollama-model").value,
+    faction_id: factionId,
+    opponent_faction: document.getElementById("opponent-faction").value,
+    inventory_mode: document.getElementById("inventory-mode").value,
+  };
+  currentSaved = null;
+  editState = {
+    factionId, opponent: lastGenerateParams.opponent_faction,
+    inventoryMode: lastGenerateParams.inventory_mode,
+    pointsLimit: pointsLimit(), disposition: chosenDisposition,
+    original: null, editedFrom: null,
+    roster: { detachments: [...chosenDetachments], units: [] },
+    result: null, options, timer: null,
+  };
+  renderEditor(out);
+  if (window.matchMedia("(max-width: 850px)").matches) out.scrollIntoView({ behavior: "smooth", block: "start" });
+  validateEdit();
+  openUnitPicker();
+}
+
+document.getElementById("new-list-btn").addEventListener("click", startNewList);
+
+function rerenderEditCards() {
+  document.querySelector(".edit-cards").innerHTML = editState.roster.units.map(editCardHtml).join("");
+  validateEdit();
+}
+
+function scheduleValidate() {
+  clearTimeout(editState.timer);
+  editState.timer = setTimeout(validateEdit, 250);
+}
+
+async function validateEdit() {
+  if (!editState) return;
+  const status = document.getElementById("edit-status");
+  try {
+    const res = await fetch("/api/validate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        faction_id: editState.factionId, points_limit: editState.pointsLimit,
+        inventory_mode: editState.inventoryMode, force_disposition: editState.disposition,
+        roster: editState.roster,
+      }),
+    });
+    const r = await readJson(res);
+    if (!res.ok) {
+      status.textContent = "⚠ " + (r.detail || res.statusText);
+      return;
+    }
+    editState.result = r;
+    status.innerHTML = `<strong style="color:${r.valid ? "#10b981" : "#f87171"}">${esc(r.total_points)} / ${esc(r.points_limit)} pts</strong> · `
+      + (r.valid ? "✓ legal" : `⚠ ${r.errors.length} problem${r.errors.length === 1 ? "" : "s"}`);
+    document.getElementById("edit-problems").innerHTML =
+      (r.errors.length ? `<div class="warn-box"><ul>${r.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>` : "")
+      + (r.warnings.length ? `<div class="gap-box"><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "");
+    // Points per card (the check keeps the order of the units).
+    if ((r.units || []).length === editState.roster.units.length) {
+      r.units.forEach((u, i) => {
+        const el = document.querySelector(`[data-pts="${i}"]`);
+        if (el) el.textContent = `${u.points} pts`;
+      });
+    }
+  } catch (err) {
+    status.textContent = "⚠ " + err.message;
+  }
+}
+
+function editAction(e) {
+  const el = e.target.closest("[data-act]");
+  const card = e.target.closest(".edit-card");
+  if (!el || !card || !editState) return;
+  const i = Number(card.dataset.i);
+  const u = editState.roster.units[i];
+  const opt = editState.options.units[u.unit_id] || { sizes: [u.models] };
+  const act = el.dataset.act;
+  if (e.type === "click") {
+    if (act === "remove") {
+      editState.roster.units.splice(i, 1);
+      // Nobody can lead a unit that is gone (unless another copy is still there).
+      editState.roster.units.forEach(x => {
+        if (x.attached_to && !editState.roster.units.some(y => y.unit_id === x.attached_to)) x.attached_to = null;
+      });
+      return rerenderEditCards();
+    }
+    if (act === "smaller" || act === "bigger") {
+      const idx = opt.sizes.indexOf(u.models) + (act === "bigger" ? 1 : -1);
+      if (idx >= 0 && idx < opt.sizes.length) u.models = opt.sizes[idx];
+      return rerenderEditCards();
+    }
+    if (act === "warlord") {
+      const on = !u.is_warlord;
+      editState.roster.units.forEach(x => { x.is_warlord = false; });
+      u.is_warlord = on;
+      return rerenderEditCards();
+    }
+  } else if (e.type === "change" || e.type === "input") {
+    if (act === "enhancement") u.enhancement = el.value || null;
+    else if (act === "lead") u.attached_to = el.value || null;
+    else if (act === "loadout") { u.loadout = el.value; return; }  // free text: not part of the rules check
+    scheduleValidate();
+  }
+}
+
+document.getElementById("roster-output").addEventListener("click", e => {
+  if (!editState) return;
+  if (e.target.id === "edit-cancel") {
+    const original = editState.original;
+    editState = null;
+    if (original) return renderRoster(original, document.getElementById("roster-output"));
+    return showSavedLists();  // a new list that was never saved
+  }
+  if (e.target.id === "add-unit-btn") return openUnitPicker();
+  if (e.target.id === "edit-save") return saveEdit();
+  editAction(e);
+});
+document.getElementById("roster-output").addEventListener("change", editAction);
+document.getElementById("roster-output").addEventListener("input", e => {
+  if (e.target.dataset && e.target.dataset.act === "loadout") editAction(e);
+});
+
+async function saveEdit() {
+  const r = editState.result;
+  if (!r || !(r.units || []).length) return;
+  // Keep the wargear typed in the editor with the saved list.
+  (r.units || []).forEach((u, i) => {
+    if (editState.roster.units[i]) u.loadout = editState.roster.units[i].loadout;
+  });
+  const res = await fetch("/api/lists", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      faction_id: editState.factionId, opponent_faction: editState.opponent,
+      points_limit: editState.pointsLimit, inventory_mode: editState.inventoryMode,
+      edited_from: editState.editedFrom, result: r,
+    }),
+  });
+  const saved = await readJson(res);
+  if (!res.ok) {
+    alert("Could not save: " + (saved.detail || res.statusText));
+    return;
+  }
+  editState = null;
+  openSavedList(saved.id);
+}
+
 function renderRoster(data, out) {
   lastGeneratedRoster = data;
   let html = savedListBar() + `
@@ -1106,6 +1442,7 @@ function renderRoster(data, out) {
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">
         <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
+        ${(data.units || []).length ? `<button class="copy-btn" onclick="startEditing()" title="Change sizes, enhancements, leaders, Warlord; the app checks every change">✏️ Edit</button>` : ""}
         ${(data.units || []).length ? `<button class="copy-btn" id="explain-btn" onclick="explainRoster()" title="Ask the model why this list works and where it is weak (one more model call)">🧠 Explain</button>` : ""}
       </div>
     </div>
@@ -1598,6 +1935,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
       model: document.getElementById("ollama-model").value,
       faction_id: document.getElementById("builder-faction").value,
       opponent_faction: document.getElementById("opponent-faction").value,
+      inventory_mode: document.getElementById("inventory-mode").value,
     };
     const res = await fetch("/api/generate/stream", {
       method: "POST",

@@ -42,6 +42,7 @@ def _summary(entry: dict) -> dict:
         "units": len(result.get("units") or []),
         "model": entry.get("model"),
         "explained": bool(entry.get("explanation")),
+        "edited": bool(entry.get("edited_from")) or entry.get("model") == "manual",
     }
 
 
@@ -53,7 +54,8 @@ def save_list(params: dict, result: dict) -> str | None:
         "id": uuid.uuid4().hex[:12],
         "created": datetime.now().isoformat(timespec="seconds"),
         **{k: params.get(k) for k in ("faction_id", "opponent_faction", "opponent_notes", "points_limit",
-                                      "inventory_mode", "provider", "model", "detachments", "force_disposition")},
+                                      "inventory_mode", "provider", "model", "detachments", "force_disposition",
+                                      "edited_from")},
         "name": "",
         "pinned": False,
         "result": result,
