@@ -9,7 +9,10 @@ model as it is.
 There is no export to New Recruit: its import needs New Recruit's internal ids
 for every unit and option (a roster with names only loads empty or with errors).
 """
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from factions import dataset
 
@@ -22,25 +25,27 @@ FORMAT_NAMES = {
 }
 
 
-# The German GW app exports the same layout with German labels (unit and
-# wargear names stay English). wh40kdc reads the English one, so translate the
-# fixed labels first. Only labels seen in real exports or certain are listed.
-_GERMAN_SECTIONS = {
-    "CHARAKTERMODELLE": "CHARACTERS",
-    "LINIENTRUPPEN": "BATTLELINE",
-    "ANGESCHLOSSENE TRANSPORTFAHRZEUGE": "DEDICATED TRANSPORTS",
-    "WEITERE DATENBLÄTTER": "OTHER DATASHEETS",
-    "ALLIIERTE EINHEITEN": "ALLIED UNITS",
-    "BEFESTIGUNGEN": "FORTIFICATIONS",
-    "ANGESCHLOSSENE EINHEITEN": "ATTACHED UNITS",
-}
-_GERMAN_BATTLE_SIZES = {"Einsatzverband": "Strike Force", "Kampfpatrouille": "Combat Patrol"}
-# The German app translates some detachment and Force Disposition names. Only
-# names seen in real exports are listed; unknown ones show up as "not recognised".
-_GERMAN_DETACHMENTS = {"Sonnenfinsternis-Speerspitze": "Skyshroud Spearhead"}
-_GERMAN_DISPOSITIONS = {"Lösche den Feind aus": "Purge the Foe"}
-_GERMAN_ROLES = {"Anführer": "Leader", "Unterstützung": "Support", "Leibwächter": "Bodyguard",
-                 "Charaktermodell": "Character", "Linientruppen": "Battleline"}
+# Exports of the GW app in other languages use the same layout with translated
+# labels (unit and wargear names stay English). wh40kdc reads the English one,
+# so the labels are translated first, using the language packs in
+# gw_languages.json. Terms a pack doesn't know are reported as problems.
+_LANGUAGES_PATH = Path(__file__).resolve().parent / "gw_languages.json"
+_ENGLISH_SECTIONS = {"CHARACTERS", "BATTLELINE", "DEDICATED TRANSPORTS", "OTHER DATASHEETS", "ALLIED UNITS",
+                     "FORTIFICATIONS", "ATTACHED UNITS"}
+_CAPS_LINE = re.compile(r"^[A-ZÄÖÜÀ-Þ][A-ZÄÖÜÀ-Þ0-9 \-/&']+$")
+
+
+@lru_cache(maxsize=1)
+def _languages() -> dict:
+    data = json.loads(_LANGUAGES_PATH.read_text(encoding="utf-8"))
+    return {code: pack for code, pack in data.items() if not code.startswith("_")}
+
+
+def _detect_language(text: str) -> tuple[str | None, dict | None]:
+    for code, pack in _languages().items():
+        if any(re.search(rf"\b{re.escape(m)}\b", text) for m in pack.get("markers", [])):
+            return code, pack
+    return None, None
 
 
 def _join_wrapped(lines: list[str]) -> list[str]:
@@ -54,63 +59,97 @@ def _join_wrapped(lines: list[str]) -> list[str]:
     return out
 
 
-def from_german_gw(text: str) -> str:
-    """German GW app export -> the English layout wh40kdc understands."""
-    if not re.search(r"\bPunkte\b|Kontingentspunkte|Exportiert mit App-Version", text):
-        return text
-    out, skipping_errors = [], False
+def translate_gw(text: str) -> tuple[str, str | None, list[dict]]:
+    """A GW app export in another language -> (English layout, language code, unknown terms)."""
+    code, pack = _detect_language(text)
+    if pack is None:
+        # No language pack: still report section headings that aren't English,
+        # which is how an app export in a new language shows up.
+        unknown = [{"kind": "section", "text": line.strip()} for line in text.splitlines()
+                   if _CAPS_LINE.match(line.strip()) and line.strip() not in _ENGLISH_SECTIONS
+                   and len(line.strip()) > 3]
+        return text, None, unknown
+    word = re.escape(pack["points"])
+    out, unknown, skipping_errors = [], [], False
+    seen_title, seen_section = False, False
     for line in _join_wrapped(text.splitlines()):
         stripped = line.strip()
-        # The app's own validation messages ("FEHLER") are not part of the list.
-        if stripped == "FEHLER":
+        is_title = bool(stripped) and not seen_title
+        seen_title = seen_title or bool(stripped)
+        # The app's own validation messages are not part of the list.
+        if stripped == pack.get("errors_header"):
             skipping_errors = True
             continue
         if skipping_errors:
             if not stripped or stripped.startswith("•"):
                 continue
             skipping_errors = False
-        if stripped in _GERMAN_SECTIONS:
-            out.append(_GERMAN_SECTIONS[stripped])
+        if stripped in pack.get("sections", {}):
+            seen_section = True
+            out.append(pack["sections"][stripped])
             continue
-        m = re.match(r"^Angeschlossene Einheit\s+(\d+)$", stripped)
+        m = re.match(rf"^{re.escape(pack.get('attached_unit', '-'))}\s+(\d+)$", stripped)
         if m:
             out.append(f"Attached Unit {m.group(1)}")
             continue
-        if stripped in _GERMAN_DISPOSITIONS:
-            out.append(_GERMAN_DISPOSITIONS[stripped])
+        if stripped in pack.get("dispositions", {}):
+            out.append(pack["dispositions"][stripped])
             continue
-        m = re.match(r"^(\s*)(\S.*?)\s*\(([\d.,]+)\s*Punkte\)\s*$", line)
-        if m and m.group(2) in _GERMAN_BATTLE_SIZES:
-            out.append(f"{m.group(1)}{_GERMAN_BATTLE_SIZES[m.group(2)]} ({m.group(3)} Points)")
+        m = re.match(rf"^(\s*)(\S.*?)\s*\(([\d.,]+)\s*{word}\)\s*$", line)
+        if m and m.group(2) in pack.get("battle_sizes", {}):
+            out.append(f"{m.group(1)}{pack['battle_sizes'][m.group(2)]} ({m.group(3)} Points)")
             continue
-        # "Cursed Legion und Sonnenfinsternis-Speerspitze (3 Kontingentspunkte)": one line each.
-        m = re.match(r"^(.*?)\s*\((\d+)\s*Kontingentspunkte\)\s*$", stripped)
+        if m and not seen_section and not is_title:
+            # A points line in the header that isn't the title: an unknown battle size.
+            unknown.append({"kind": "battle size", "text": m.group(2)})
+        # "A und B (3 Kontingentspunkte)": one detachment per line.
+        m = re.match(rf"^(.*?)\s*\((\d+)\s*{re.escape(pack['detachment_points'])}\)\s*$", stripped)
         if m:
-            names = [_GERMAN_DETACHMENTS.get(n.strip(), n.strip()) for n in m.group(1).split(" und ")]
+            names = [pack.get("detachments", {}).get(n.strip(), n.strip())
+                     for n in m.group(1).split(f" {pack.get('and', 'and')} ")]
             out.extend(names[:-1])
             out.append(f"{names[-1]} ({m.group(2)} Detachment Points)")
             continue
-        m = re.match(r"^(\s*•\s*)Angeschlossen als:\s*(\w+)(?:\s*\((\w+)\))?\s*$", line)
+        m = re.match(rf"^(\s*•\s*){re.escape(pack.get('attached_as', '-'))}:\s*(\w+)(?:\s*\((\w+)\))?\s*$", line)
         if m:
-            role = _GERMAN_ROLES.get(m.group(2), m.group(2))
-            kind = f" ({_GERMAN_ROLES.get(m.group(3), m.group(3))})" if m.group(3) else ""
-            out.append(f"{m.group(1)}Attached as: {role}{kind}")
+            roles = pack.get("roles", {})
+            if m.group(2) not in roles:
+                unknown.append({"kind": "attachment role", "text": m.group(2)})
+            kind = f" ({roles.get(m.group(3), m.group(3))})" if m.group(3) else ""
+            out.append(f"{m.group(1)}Attached as: {roles.get(m.group(2), m.group(2))}{kind}")
             continue
-        line = re.sub(r"\bPunkte\b", "pts", line)
-        line = line.replace("Exportiert mit App-Version", "Exported with App Version")
-        line = re.sub(r"^(\s*[•◦]\s*)Kriegsherr\s*$", r"\1Warlord", line)
+        if _CAPS_LINE.match(stripped) and stripped not in _ENGLISH_SECTIONS:
+            seen_section = True
+            unknown.append({"kind": "section", "text": stripped})
+        line = re.sub(rf"\b{word}\b", "pts", line)
+        line = line.replace(pack.get("exported_with", "\0"), "Exported with App Version")
+        if pack.get("warlord"):
+            line = re.sub(rf"^(\s*[•◦]\s*){re.escape(pack['warlord'])}\s*$", r"\1Warlord", line)
         out.append(line)
-    return "\n".join(out)
+    return "\n".join(out), code, unknown
+
+
+def from_german_gw(text: str) -> str:
+    """Kept for callers of the first version: translation from any known language."""
+    return translate_gw(text)[0]
+
+
+def looks_like_a_list(text: str) -> bool:
+    """Bullets or several "Name (N points)" lines: worth reporting if unreadable."""
+    return "•" in text or len(re.findall(r"\(\s*[\d.,]+\s*\w+\s*\)\s*$", text, re.MULTILINE)) >= 3
 
 
 def import_list(text: str) -> dict:
     """Recognise a shared list. Returns {"recognized": False} for unknown text."""
     from wh40kdc.imports import try_import_roster
 
-    normalized = from_german_gw(text or "")
+    normalized, language, unknown = translate_gw(text or "")
     result = try_import_roster(normalized, dataset())
     if not result.get("ok"):
-        return {"recognized": False, "reason": result.get("reason"), "message": result.get("message")}
+        problems = [{"kind": "format", "text": result.get("message") or "not recognised"}] \
+            if looks_like_a_list(text or "") else []
+        return {"recognized": False, "reason": result.get("reason"), "message": result.get("message"),
+                "language": language, "problems": problems}
     roster = result["roster"]
     # wh40kdc names the first character Warlord when a list has none; for a
     # shared list that would be a guess shown as fact.
@@ -149,6 +188,12 @@ def import_list(text: str) -> dict:
         "units": units,
         "unresolved": [u["name"] for u in units if not u["unit_id"]],
         "warlord_given": warlord_given,
+        "language": language,
+        # Everything not understood, for the import-problem log.
+        "problems": unknown
+        + [{"kind": "detachment or disposition", "text": d["ref"]["raw_name"]}
+           for d in roster.get("detachments") or [] if not d["ref"].get("resolved")]
+        + [{"kind": "unit", "text": u["name"]} for u in units if not u["unit_id"]],
     }
 
 

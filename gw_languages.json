@@ -1,0 +1,42 @@
+{
+  "_about": "Labels of the official Warhammer 40,000 app's text export in other languages, translated to the English layout before a list is read. Unit and wargear names stay English in the app, but some detachment and Force Disposition names are translated. Add a language (or missing terms) from a real export; unknown terms are logged in the app (⚙️ Data → Import problems) for reporting.",
+  "de": {
+    "name": "German",
+    "markers": [
+      "Punkte",
+      "Kontingentspunkte",
+      "Exportiert mit App-Version"
+    ],
+    "points": "Punkte",
+    "detachment_points": "Kontingentspunkte",
+    "and": "und",
+    "errors_header": "FEHLER",
+    "exported_with": "Exportiert mit App-Version",
+    "warlord": "Kriegsherr",
+    "attached_unit": "Angeschlossene Einheit",
+    "attached_as": "Angeschlossen als",
+    "sections": {
+      "CHARAKTERMODELLE": "CHARACTERS",
+      "LINIENTRUPPEN": "BATTLELINE",
+      "WEITERE DATENBLÄTTER": "OTHER DATASHEETS",
+      "ANGESCHLOSSENE EINHEITEN": "ATTACHED UNITS"
+    },
+    "battle_sizes": {
+      "Einsatzverband": "Strike Force"
+    },
+    "detachments": {
+      "Sonnenfinsternis-Speerspitze": "Skyshroud Spearhead"
+    },
+    "dispositions": {
+      "Lösche den Feind aus": "Purge the Foe"
+    },
+    "roles": {
+      "Anführer": "Leader",
+      "Unterstützung": "Support",
+      "Leibwächter": "Bodyguard",
+      "Charaktermodell": "Character",
+      "Linientruppen": "Battleline"
+    },
+    "_seen_in": "Two exports from the German app v2.8.1 (Dec 2026): tests/fixtures/gw_necrons_de*.txt"
+  }
+}

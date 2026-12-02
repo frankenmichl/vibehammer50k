@@ -15,7 +15,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY *.py meta_guides.json docker-entrypoint.sh ./
+COPY *.py meta_guides.json gw_languages.json docker-entrypoint.sh ./
 COPY static ./static
 
 RUN useradd --uid 1000 --create-home vibehammer \

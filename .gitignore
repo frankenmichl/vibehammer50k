@@ -18,3 +18,6 @@ samples/
 backups/
 vibehammer-backup-*.json
 lists.json
+
+# Log of shared lists the import did not fully understand (contains list texts).
+import-problems.jsonl

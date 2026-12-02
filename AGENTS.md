@@ -22,6 +22,10 @@ it runs; this file holds the rules for working on it.
 - No export to New Recruit: its import needs New Recruit's internal ids, which
   can't be derived. Reading New Recruit (and other) exports is fine.
 - No paint database: players keep their paints in dedicated apps.
+- Lists exported from the GW app in other languages are translated with the
+  label tables in `gw_languages.json`. Add terms only from real exports (issues
+  with an attached import-problem log); never guess translations. Each new
+  sample should become a test fixture (names and points only).
 
 ## Player data
 

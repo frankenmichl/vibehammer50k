@@ -3,6 +3,7 @@ import json
 import os
 import re
 from datetime import date, datetime
+from urllib.parse import urlencode
 
 import httpx
 from typing import Literal
@@ -13,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import backup
+import import_log
 import saved_lists
 from config import (DB_PATH, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_URL,
                     LOCK_LLM_URLS, STATIC_DIR)
@@ -623,7 +625,34 @@ def api_import_list(req: ImportRequest):
     parsed = import_list(req.text)
     if parsed["recognized"]:
         parsed["summary"] = describe_list(parsed)
+    # Unknown terms go into the import-problem log, for reporting.
+    parsed["logged"] = import_log.record(req.text, parsed) is not None
     return parsed
+
+
+@app.get("/api/import-problems")
+def api_import_problems():
+    entries = import_log.read_all()
+    title, body = import_log.issue_text(entries) if entries else ("", "")
+    issue = (f"{import_log.ISSUES_URL}?{urlencode({'title': title, 'body': body, 'labels': 'import'})}"
+             if entries else None)
+    return {"entries": [{k: v for k, v in e.items() if k != "text"} for e in entries][::-1],
+            "count": len(entries), "issue_url": issue}
+
+
+@app.get("/api/import-problems/download")
+def api_import_problems_download():
+    path = import_log.log_path()
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="No import problems logged.")
+    return FileResponse(path, media_type="application/x-ndjson",
+                        filename=f"vibehammer-import-problems-{date.today()}.jsonl")
+
+
+@app.delete("/api/import-problems")
+def api_import_problems_clear():
+    import_log.clear()
+    return {"status": "cleared"}
 
 
 @app.post("/api/import/newrecruit")

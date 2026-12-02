@@ -26,6 +26,7 @@ function activateTab(tabId, { showLists = true } = {}) {
   if (tabId === "tab-data") {
     loadDataTab();
     loadRulesInfo();
+    loadImportProblems();
   }
   if (tabId === "tab-builder") {
     // The rules may just have been edited in the inventory's notebook.
@@ -119,6 +120,42 @@ document.getElementById("check-update-btn").addEventListener("click", async () =
     <pre class="update-steps">${esc(UPDATE_STEPS[install])}</pre>
     <div class="data-note">Your collection and notebooks are not touched; the rules database is rebuilt
       automatically${install === "container" ? " when the container starts" : ""}.</div>`;
+});
+
+// --- Data tab: import problems ------------------------------------------------------
+async function loadImportProblems() {
+  const box = document.getElementById("import-problems");
+  let data;
+  try {
+    data = await (await fetch("/api/import-problems")).json();
+  } catch {
+    return;
+  }
+  if (!data.count) {
+    box.innerHTML = `<p class="data-note">✓ Nothing logged: every shared list was understood.</p>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="snapshot-list">${data.entries.slice(0, 10).map(e => `
+      <div class="snapshot"><div>
+        <strong>${esc(e.problems.map(p => p.text).join(", "))}</strong>
+        <small>${esc(new Date(e.time).toLocaleString())} · ${esc(e.language || "unknown language")}
+          · ${esc([...new Set(e.problems.map(p => p.kind))].join(", "))}</small>
+      </div></div>`).join("")}</div>
+    <div class="data-buttons" style="margin-top:10px;">
+      <a class="primary-btn" href="${esc(data.issue_url)}" target="_blank" rel="noopener">🐞 Report on GitHub</a>
+      <a class="copy-btn" href="/api/import-problems/download" download>⬇ Download log</a>
+      <button class="copy-btn" id="clear-import-problems">Clear</button>
+    </div>
+    <p class="data-note" style="margin-top:8px;">The report opens a pre-filled issue with the unknown terms;
+      attach the downloaded log (it holds the list texts). ${data.count} logged.</p>`;
+}
+
+document.getElementById("import-problems").addEventListener("click", async e => {
+  if (e.target.id !== "clear-import-problems") return;
+  if (!confirm("Clear the import problem log?")) return;
+  await fetch("/api/import-problems", { method: "DELETE" });
+  loadImportProblems();
 });
 
 async function afterRestore(summary, label) {
@@ -1804,7 +1841,9 @@ async function readOpponentList(text) {
       const factionName = (allFactions.find(f => f.id === data.faction_id) || {}).name || data.faction_id || "unknown faction";
       status.textContent = `✓ ${data.format} list: ${factionName}, ${data.units.length} units, ${data.points} pts`
         + (data.unresolved.length ? ` (not recognised: ${data.unresolved.join(", ")})` : "")
-        + (known ? "" : " · pick their faction yourself");
+        + (known ? "" : " · pick their faction yourself")
+        + (data.logged ? ` · ⚠ ${data.problems.length} term${data.problems.length === 1 ? "" : "s"} not recognised, `
+          + "logged for reporting (⚙️ Data → Import problems)" : "");
     } else {
       notes.value = "Opponent's list (as they sent it):\n" + text.trim();
       status.textContent = "Not a list format I know, so the text went into the notes as it is; "

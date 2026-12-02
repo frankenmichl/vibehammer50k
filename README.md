@@ -103,6 +103,18 @@ New points and rules arrive as new versions of the `wh40kdc` data package; ⚙�
   (the rules database is rebuilt on start)
 - From source: `git pull && make update`, then restart the app
 
+## Lists from other apps and languages
+
+Opponent lists can be pasted as text: the GW app's export (English and German
+so far), New Recruit, ListForge and more. The GW app in other languages exports
+the same layout with translated labels; the translations live in
+`gw_languages.json`.
+
+When a list contains terms the app doesn't know (a new language, a translated
+detachment name), they are logged in ⚙️ Data → *Import problems*, from where you
+can open a pre-filled GitHub issue and attach the log. Adding a language or a
+missing term is a few lines in `gw_languages.json`; pull requests welcome.
+
 ## Running from source
 
 Needs Python 3.11+, `make`, and one LLM backend for the list builder.
@@ -185,6 +197,8 @@ is needed.
 | `autofill.py` | Tops up a legal-but-short roster with the faction's most-taken units |
 | `llm.py` | Chat backends: Ollama, Claude (Anthropic API), OpenAI-compatible |
 | `list_import.py` | Reads shared lists: GW app text, New Recruit, ListForge… (opponent lists) |
+| `gw_languages.json` | Labels of the GW app's export in other languages (German so far) |
+| `import_log.py` | Logs terms the import didn't understand, for reporting |
 | `meta_guides.json` | Per-faction meta notes fed to the LLM (shipped defaults) |
 | `static/` | Frontend |
 
