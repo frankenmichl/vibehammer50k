@@ -66,7 +66,8 @@ Claude, or any OpenAI-compatible API (OpenRouter, LM Studio, llama.cpp...).
 ## Backups
 
 Everything you enter (collection, own armies, stars, hobby notebooks, edits to
-the meta briefing) can be backed up; the rules database is rebuilt, not backed up.
+the meta briefing) can be backed up; the rules database is rebuilt, not backed up. Backups never
+contain API keys: those only live in the server's environment.
 
 - **In the app:** ⚙️ Data → *Download backup* / *Restore from file*. A restore
   keeps the state before it, so it can be undone.

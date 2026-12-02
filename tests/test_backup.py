@@ -120,3 +120,15 @@ def test_cli_export_restore_list(client, tmp_path, capsys):
     assert backup.main(["restore", str(bad)]) == 1
     assert "not a Vibehammer backup" in capsys.readouterr().err
     assert overlord(client) == 4
+
+
+def test_backups_never_contain_api_keys(client, monkeypatch, capsys):
+    """Keys live only in the server's environment. If that ever changes (e.g.
+    per-user keys), this test fails and backups must redact them."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-SECRET-guard")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-SECRET-guard")
+    add_overlord(client, 1)
+    client.put("/api/notebook/necrons", json={"notes": "nothing secret here"})
+    assert "SECRET-guard" not in client.get("/api/backup").text
+    backup.main(["export"])
+    assert "SECRET-guard" not in capsys.readouterr().out

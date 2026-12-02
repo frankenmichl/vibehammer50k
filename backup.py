@@ -9,6 +9,8 @@ Three layers:
   be undone.
 
 The rules database is not part of a backup: it is rebuilt from wh40kdc.
+API keys are never part of a backup: they only live in the server's
+environment (tests/test_backup.py guards this).
 """
 import json
 import re

@@ -220,7 +220,7 @@ const PROVIDERS = {
   openai: {
     urlField: "openai-url", urlLabel: "API Base URL (OpenAI, OpenRouter, llama.cpp, LM Studio, ...)",
     think: "Think first (ignored by OpenAI-compatible servers)",
-    hint: "Sends OPENAI_API_KEY from the server's environment, if set.",
+    hint: "OPENAI_API_KEY (set on the server) is only sent to the server's OPENAI_BASE_URL.",
   },
 };
 
