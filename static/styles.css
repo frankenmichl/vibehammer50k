@@ -1358,6 +1358,111 @@ button.chip:disabled {
   }
 }
 
+/* --- Overview (start page) --------------------------------------------------------- */
+.overview-totals {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.army-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.army-card {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.army-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.army-card h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.army-card h3 small, .army-card header > small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+
+.army-card .bar {
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  background: var(--border);
+}
+
+.army-card .bar i {
+  display: block;
+  height: 100%;
+}
+
+.army-stats {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.army-stats strong {
+  color: var(--text);
+}
+
+.army-scheme {
+  font-size: 0.85rem;
+  background: var(--row);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.army-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+.overview-empty {
+  max-width: 560px;
+}
+
+.overview-empty .primary-btn {
+  width: auto;
+  padding: 10px 18px;
+}
+
+@media (max-width: 900px) {
+  .overview-totals {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .overview-totals .ring-box {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Five tabs in the bottom bar: icons only on small phones */
+@media (max-width: 600px) {
+  .tab-label {
+    display: none;
+  }
+  .tab-btn {
+    font-size: 1.3rem;
+  }
+}
+
 /* --- Generated list as cards ------------------------------------------------- */
 .roster-cards {
   display: grid;

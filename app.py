@@ -161,6 +161,48 @@ def api_move_collection(req: MoveCollectionRequest):
     return move_collection(req.source, req.target, allowed, req.notebook)
 
 
+@app.get("/api/overview")
+def api_overview():
+    """All of the player's armies at a glance: collection progress, core units,
+    saved lists and the colour scheme from the notebook. Most recently used first."""
+    inv = load_inventory()
+    lists = saved_lists.list_lists()
+    armies = []
+    ids = set(inv.get("factions", {})) | set(custom_factions()) | {l["faction_id"] for l in lists}
+    for f_id in ids:
+        entry = inv.get("factions", {}).get(f_id, {})
+        units = entry.get("units", [])
+        counts = {k: sum(u.get("models", {}).get(k, 0) for u in units) for k in ("battle_ready", "built", "owned")}
+        total = sum(counts.values())
+        mine = [l for l in lists if l["faction_id"] == f_id]
+        book = entry.get("notebook") or {}
+        if not (total or mine or any(str(book.get(k) or "").strip() for k in ("scheme", "basing", "lore", "notes"))
+                or is_custom(f_id)):
+            continue  # nothing entered for this army
+        scheme = next((line.strip().lstrip("#-*> ").strip() for line in str(book.get("scheme") or "").splitlines()
+                       if line.strip().lstrip("#-*> ").strip()), "")
+        last = max([d for d in (entry.get("updated"), book.get("updated"), mine[0]["created"] if mine else None) if d],
+                   default="")
+        armies.append({
+            "id": f_id,
+            "name": name_of(f_id),
+            "base_name": name_of(base_of(f_id)) if base_of(f_id) else None,
+            "group": group_of(f_id),
+            "models": total,
+            **counts,
+            "units": len([u for u in units if sum(u.get("models", {}).values())]),
+            "core": sum(1 for u in units if u.get("core")),
+            "banned": sum(1 for u in units if u.get("banned")),
+            "lists": len(mine),
+            "last_list": mine[0]["created"] if mine else None,
+            "scheme": scheme,
+            "last_used": last,
+        })
+    armies.sort(key=lambda a: (a["last_used"], a["models"]), reverse=True)
+    totals = {k: sum(a[k] for a in armies) for k in ("models", "battle_ready", "built", "owned", "lists")}
+    return {"armies": armies, "totals": {**totals, "armies": len(armies)}}
+
+
 class CustomFactionRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     base: str

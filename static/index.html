@@ -20,16 +20,23 @@
   <header>
     <h1><img src="/static/icon-192.png" alt="" class="logo"> Vibehammer <span>50.000</span></h1>
     <nav class="tabs">
-      <button class="tab-btn active" data-tab="tab-inventory">📦 Army Inventory</button>
-      <button class="tab-btn" data-tab="tab-lists">📜 Lists</button>
-      <button class="tab-btn" data-tab="tab-builder">🤖 AI List Builder</button>
-      <button class="tab-btn" data-tab="tab-data">⚙️ Data</button>
+      <button class="tab-btn active" data-tab="tab-overview">🏠<span class="tab-label"> Overview</span></button>
+      <button class="tab-btn" data-tab="tab-inventory">📦<span class="tab-label"> Army Inventory</span></button>
+      <button class="tab-btn" data-tab="tab-lists">📜<span class="tab-label"> Lists</span></button>
+      <button class="tab-btn" data-tab="tab-builder">🤖<span class="tab-label"> AI List Builder</span></button>
+      <button class="tab-btn" data-tab="tab-data">⚙️<span class="tab-label"> Data</span></button>
     </nav>
     <div id="save-status" class="save-status">Ready</div>
   </header>
 
   <!-- TAB 1: INVENTORY -->
-  <div id="tab-inventory" class="tab-panel active">
+  <!-- TAB: OVERVIEW (start page) -->
+  <div id="tab-overview" class="tab-panel active">
+    <div class="overview-totals" id="overview-totals"></div>
+    <div class="army-grid" id="army-grid"></div>
+  </div>
+
+  <div id="tab-inventory" class="tab-panel">
     <div class="controls toolbar">
       <select id="faction-select"></select>
       <input type="text" id="search-input" placeholder="Search unit or keyword (e.g. Terminator, Vehicle)...">

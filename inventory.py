@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from config import INVENTORY_PATH
 from storage import json_lock, read_json, write_json_atomic
 
@@ -121,6 +123,7 @@ def update_unit_inventory(
 
         units_list.sort(key=lambda x: x["name"])
         f_entry["units"] = units_list
+        f_entry["updated"] = datetime.now().isoformat()  # for the overview's order (sub-second, so ties are rare)
         save_inventory(inv)
     return total
 
