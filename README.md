@@ -13,7 +13,57 @@ A local web app for Warhammer 40,000 (11th edition) players:
   and sends errors back to the model until the list is legal. You also get a
   checklist of what to paint, build or buy.
 
-## Setup
+## Running in a container (Docker or Podman)
+
+The easiest way: anything that runs Docker or Podman can run the app.
+
+```sh
+git clone https://github.com/frankenmichl/vibehammer50k.git
+cd vibehammer50k
+docker compose up -d        # or: podman compose up -d
+```
+
+Then open `http://<this machine>:8000`. The first start takes a minute to build
+the rules database; your data lives in the `vibehammer-data` volume (collection,
+notebooks, edited meta briefing, rules database) and survives updates:
+
+```sh
+git pull && docker compose up -d --build
+```
+
+The rules database is rebuilt automatically when the rules data changes. The
+image itself contains no rules data.
+
+Without compose (Podman needs `podman-compose` or `docker-compose` installed for
+`podman compose`; plain `podman run` always works):
+
+```sh
+podman build -t vibehammer .            # or: docker build ...
+podman run -d --name vibehammer -p 8000:8000 -v vibehammer-data:/data \
+  -e OLLAMA_URL=http://192.168.1.50:11434 vibehammer
+```
+
+`make image` builds the image with whichever of Docker or Podman is installed.
+
+### Configuration
+
+Set these in `compose.yaml` (or with `-e`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OLLAMA_URL` | `http://host.docker.internal:11434` in compose | Your Ollama server |
+| `OLLAMA_MODEL` | `qwen3.6:35b` | Model preselected in the list builder |
+| `ANTHROPIC_API_KEY` | – | Enables Claude |
+| `CLAUDE_MODEL` | `claude-opus-5-5` | |
+| `OPENAI_API_KEY` | – | Key for an OpenAI-compatible API; only ever sent to `OPENAI_BASE_URL` |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | |
+| `VIBEHAMMER_LOCK_LLM_URLS` | off | `1`: ignore server URLs typed in the browser and only use the ones above. Recommended when other people can open the app. |
+| `PORT` | `8000` | Port inside the container |
+
+Bring your own AI: a local Ollama (free, needs a strong GPU for good lists),
+Claude, or any OpenAI-compatible API (OpenRouter, LM Studio, llama.cpp...).
+
+## Running from source
 
 Needs Python 3.11+, `make`, and one LLM backend for the list builder.
 
@@ -35,7 +85,7 @@ Pick the provider in the list builder:
 |---|---|
 | Ollama (default) | Enter the server URL; models are listed from the server. |
 | Claude | Start the app with `ANTHROPIC_API_KEY` set, e.g. `ANTHROPIC_API_KEY=sk-ant-... make run`. Defaults to `claude-opus-5-5`; "Think harder" raises the effort from medium to high. |
-| OpenAI-compatible | Enter the base URL (e.g. `https://api.openai.com/v1`, OpenRouter, llama.cpp, LM Studio). `OPENAI_API_KEY` is sent if set. |
+| OpenAI-compatible | Enter the base URL (e.g. `https://api.openai.com/v1`, OpenRouter, llama.cpp, LM Studio). `OPENAI_API_KEY` is sent only to `OPENAI_BASE_URL`. |
 
 API keys stay on the server and are never sent to the browser.
 
@@ -60,6 +110,11 @@ vibehammer.home.lan {
 Serve it on its own host name or port, not under a sub-path: the frontend
 uses absolute paths (`/api/...`, `/static/...`). When a proxy is in front,
 start the app with `make run BIND=127.0.0.1` so it can't be reached past the proxy.
+In a container, publish the port on localhost only (`127.0.0.1:8000:8000` in
+`compose.yaml`) for the same effect.
+
+When others can reach the app, also set `VIBEHAMMER_LOCK_LLM_URLS=1`: otherwise
+anyone can make the server send requests to an address of their choice.
 
 ## Tests
 
@@ -92,7 +147,3 @@ is needed.
 
 - Wargear is free text from the LLM; only "statically built" models are
   checked against the weapons you marked in the inventory.
-- The browser sends the LLM server URL, and `OPENAI_API_KEY` is sent to that
-  URL. Anyone who can open the app can therefore point it at their own server
-  and receive the key. Don't set `OPENAI_API_KEY` until the URLs are configured
-  on the server.

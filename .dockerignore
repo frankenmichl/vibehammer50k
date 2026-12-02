@@ -1,0 +1,14 @@
+# Only the app goes into the image: no local data, rules database or dev files.
+.git
+.venv
+__pycache__
+.pytest_cache
+tests
+samples
+*.db
+*.db.version
+inventory.json
+newrecruit_catalogues.json
+compose.yaml
+Dockerfile
+.dockerignore

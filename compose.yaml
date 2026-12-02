@@ -1,0 +1,27 @@
+# docker compose up -d   (or: podman compose up -d / podman-compose up -d)
+# Then open http://<this machine>:8000
+services:
+  vibehammer:
+    build: .
+    image: vibehammer
+    ports:
+      - "8000:8000"
+    volumes:
+      - vibehammer-data:/data          # collection, notebooks, edited meta, rules database
+    environment:
+      # Ollama on the same machine (outside the container). Change for another host,
+      # e.g. http://192.168.1.50:11434
+      OLLAMA_URL: http://host.docker.internal:11434
+      # OLLAMA_MODEL: qwen3.6:35b
+      # ANTHROPIC_API_KEY: sk-ant-...      # to use Claude
+      # OPENAI_API_KEY: sk-...             # only ever sent to OPENAI_BASE_URL
+      # OPENAI_BASE_URL: https://api.openai.com/v1
+      # Only talk to the servers configured here, ignore URLs typed in the browser.
+      # Recommended when other people can open the app.
+      # VIBEHAMMER_LOCK_LLM_URLS: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets Docker on Linux reach the host's Ollama
+    restart: unless-stopped
+
+volumes:
+  vibehammer-data:

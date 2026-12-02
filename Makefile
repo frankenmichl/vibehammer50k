@@ -10,7 +10,7 @@ LAN_PREFIX ?= 192.168.1.
 BIND ?= $(or $(shell ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $$4); print $$4}' | grep -F -m1 '$(LAN_PREFIX)'),127.0.0.1)
 PORT ?= 8000
 
-.PHONY: help install install-dev db run dev test clean distclean
+.PHONY: help install install-dev db run dev test clean distclean image container
 
 help:
 	@echo "make install    create .venv and install requirements"
@@ -20,6 +20,8 @@ help:
 	@echo "make dev        same as run, restarts on code changes"
 	@echo "make clean      remove .venv and caches"
 	@echo "make distclean  clean + remove wh40k.db"
+	@echo "make image      build the container image (docker or podman)"
+	@echo "make container  start the app with compose (see compose.yaml)"
 
 install: $(STAMP)
 
@@ -55,3 +57,12 @@ clean:
 
 distclean: clean
 	rm -f wh40k.db
+
+# Container: uses docker if available, else podman.
+ENGINE ?= $(shell command -v docker >/dev/null 2>&1 && echo docker || echo podman)
+
+image:
+	$(ENGINE) build -t vibehammer .
+
+container:
+	$(ENGINE) compose up -d --build
