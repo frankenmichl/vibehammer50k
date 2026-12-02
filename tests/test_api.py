@@ -263,3 +263,14 @@ def test_stream_reports_errors(client, fake_ollama):
     events = stream(client, GENERATE)
     assert events[-1]["step"] == "error" and events[-1]["status"] == 502
     assert 'model "fake:1b" not found' in events[-1]["detail"]
+
+
+def test_datasheets_for_a_list(client):
+    data = client.get("/api/datasheets/necrons", params={"units": "lokhust-destroyers,overlord,nonsense"}).json()
+    assert set(data) == {"lokhust-destroyers", "overlord"}
+    lokhust = data["lokhust-destroyers"]
+    assert lokhust["profiles"][0]["T"] == 6 and lokhust["profiles"][0]["OC"] == 2
+    cannon = next(w for w in lokhust["weapons"] if w["name"] == "Gauss cannon")
+    assert (cannon["range"], cannon["ap"], cannon["damage"]) == ('24"', "-2", "2")
+    assert any(a["name"] == "Reanimation Protocols" for a in lokhust["abilities"])
+    assert data["overlord"]["profiles"][0]["invuln_sv"] == 4

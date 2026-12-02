@@ -72,6 +72,11 @@ def resolve_unit_id(raw: str, unit_lookup: dict) -> str | None:
     return None
 
 
+def offered_dispositions(detachments: list[dict]) -> list[str]:
+    """Force Dispositions offered by any of the detachments, in their order."""
+    return list(dict.fromkeys(fd for d in detachments for fd in d.get("force_dispositions") or []))
+
+
 def battle_size_for(points_limit: int) -> str:
     return "incursion" if points_limit <= 1000 else "strike-force"
 
@@ -187,6 +192,7 @@ def validate_and_price_roster(
     inventory_mode: str,
     total_available_pool_points: int,
     leader_map: dict[str, list[str]] | None = None,
+    disposition_choice: str | None = None,
 ) -> tuple[bool, list[str], list[str], dict]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -227,13 +233,10 @@ def validate_and_price_roster(
     if dp_used > budget:
         errors.append(f"Detachments cost {dp_used} DP but the {battle_size} budget is {budget} DP.")
 
-    force_disposition = None
-    if chosen_dets:
-        shared = set(chosen_dets[0]["force_dispositions"])
-        for d in chosen_dets[1:]:
-            shared &= set(d["force_dispositions"])
-        options = sorted(shared) or chosen_dets[0]["force_dispositions"]
-        force_disposition = options[0] if options else None
+    # The Force Disposition must be offered by at least one chosen detachment
+    # (wh40kdc: "disposition-invalid" otherwise); the player may pick which.
+    offered = offered_dispositions(chosen_dets)
+    force_disposition = disposition_choice if disposition_choice in offered else (offered[0] if offered else None)
 
     chosen_det_ids = {d["id"] for d in chosen_dets}
     enh_by_name: dict[str, list[dict]] = {}
@@ -523,8 +526,15 @@ def _build_prompts(
     enhancements: list[dict],
     meta: dict,
     core_names: list[str] = (),
+    fixed_detachments: bool = False,
 ) -> tuple[str, str]:
     battle_size = battle_size_for(points_limit)
+    if fixed_detachments:
+        detachment_header = ("DETACHMENTS (chosen by the player: use exactly these, "
+                             f"set \"detachments\" to {json.dumps([d['name'] for d in detachments])}):")
+    else:
+        detachment_header = (f"DETACHMENTS (pick one or more whose Detachment Points total at most "
+                             f"{detachment_budget(battle_size)} DP):")
 
     enh_by_det: dict[str, list[dict]] = {}
     for e in enhancements:
@@ -559,7 +569,7 @@ def _build_prompts(
 Build an optimized army list for '{faction_id}' to defeat '{opponent_faction}'.
 Battle size: {battle_size}. Points limit: {points_limit} pts (aim for {int(points_limit * 0.96)}-{points_limit} pts).
 {core_block}{meta_block}
-DETACHMENTS (pick one or more whose Detachment Points total at most {detachment_budget(battle_size)} DP; combined detachments should share a Force Disposition):
+{detachment_header}
 {chr(10).join(det_lines) or '- (none available)'}
 
 HOW TO BUILD (in this order):
@@ -611,6 +621,8 @@ async def generate_army_list(
     inventory_mode: str,
     think: bool = False,
     progress=None,
+    detachment_choice: list[str] | None = None,
+    disposition_choice: str | None = None,
 ) -> dict:
     """Build a list. `progress`, if given, is called with small dicts describing
     each step ({"step": "writing", "attempt": 2, "chars": 1840, ...}) so a UI can
@@ -627,6 +639,26 @@ async def generate_army_list(
         raise HTTPException(status_code=404, detail="No units found for this faction.")
     detachments = fetch_detachments_for_faction(faction_id)
     enhancements = fetch_enhancements_for_faction(faction_id)
+
+    # The player may fix the detachments (and Force Disposition) instead of
+    # letting the model pick: then the model only sees those, and they are enforced.
+    chosen_names: list[str] = []
+    if detachment_choice:
+        by_name = {d["name"]: d for d in detachments}
+        unknown = [n for n in detachment_choice if n not in by_name]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Unknown detachment(s) for {faction_id}: {', '.join(unknown)}.")
+        chosen = [by_name[n] for n in dict.fromkeys(detachment_choice)]
+        dp = sum(d["detachment_points"] or 0 for d in chosen)
+        budget = detachment_budget(battle_size_for(points_limit))
+        if dp > budget:
+            raise HTTPException(status_code=400, detail=f"The chosen detachments cost {dp} DP, but {points_limit} pts allow {budget} DP.")
+        chosen_names = [d["name"] for d in chosen]
+        chosen_ids = {d["id"] for d in chosen}
+        prompt_detachments = chosen
+        prompt_enhancements = [e for e in enhancements if e["detachment_id"] in chosen_ids]
+    else:
+        prompt_detachments, prompt_enhancements = detachments, enhancements
     leader_map = fetch_leader_attachments()
 
     inv = load_inventory()
@@ -712,8 +744,9 @@ async def generate_army_list(
 
     system_prompt, user_prompt = _build_prompts(
         faction_id, opponent_faction, opponent_notes, points_limit,
-        prompt_candidates, detachments, enhancements, meta,
+        prompt_candidates, prompt_detachments, prompt_enhancements, meta,
         core_names=[f"{unit_lookup[c]['name']} ({c})" for c in core_ids],
+        fixed_detachments=bool(chosen_names),
     )
     base_messages = [
         {"role": "system", "content": system_prompt},
@@ -725,9 +758,11 @@ async def generate_army_list(
     history: list[dict] = []
 
     def validate(roster):
+        if chosen_names and isinstance(roster, dict):
+            roster = {**roster, "detachments": chosen_names}  # the player's choice wins
         return validate_and_price_roster(
             roster, faction_id, unit_lookup, detachments, enhancements, inv_full_lookup,
-            points_limit, inventory_mode, total_available_pool_points, leader_map,
+            points_limit, inventory_mode, total_available_pool_points, leader_map, disposition_choice,
         )
 
     # The top-up prefers the player's core, then the faction's most-taken units.

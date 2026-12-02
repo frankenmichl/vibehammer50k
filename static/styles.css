@@ -1,9 +1,12 @@
 :root {
-  --bg: #0f1115;
-  --card: #181b22;
-  --border: #2a2f3a;
-  --text: #e5e7eb;
-  --muted: #9ca3af;
+  --bg: #0c0e12;          /* page */
+  --card: #151821;        /* panels */
+  --row: #191c26;         /* list rows */
+  --row-alt: #151821;     /* every other row */
+  --border: #262b36;
+  --line: #1f232d;        /* separators inside panels */
+  --text: #e7e9ee;
+  --muted: #8d94a3;
   --ready: #10b981;
   --built: #f59e0b;
   --owned: #6366f1;
@@ -16,6 +19,7 @@ body {
   color: var(--text);
   margin: 0;
   padding: 20px;
+  line-height: 1.45;
 }
 
 .container {
@@ -23,36 +27,59 @@ body {
   margin: 0 auto;
 }
 
-header {
+.container > header {
   display: flex;
   flex-wrap: wrap;
   gap: 15px;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 18px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 14px;
+  margin-bottom: 20px;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.45rem;
-  letter-spacing: 0.02em;
+  font-size: 1.3rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+h1 .logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+h1 span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.save-status {
+  font-size: 0.8rem;
+  color: var(--ready);
+  background: #0f2a20;
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 
 .tabs {
   display: flex;
-  gap: 8px;
+  gap: 4px;
+  background: var(--card);
+  padding: 4px;
+  border-radius: 12px;
 }
 
 .tab-btn {
-  background: var(--card);
+  background: transparent;
   color: var(--muted);
-  border: 1px solid var(--border);
+  border: none;
   padding: 9px 18px;
-  border-radius: 8px;
+  border-radius: 9px;
   cursor: pointer;
   font-weight: 600;
+  font-size: 0.95rem;
 }
 
 .tab-btn.active {
@@ -73,15 +100,21 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
+}
+
+.toolbar {
+  background: var(--card);
+  padding: 10px;
+  border-radius: 12px;
 }
 
 select, input[type="text"], input[type="number"], textarea {
-  background: var(--card);
+  background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 0.95rem;
   font-family: inherit;
 }
@@ -100,8 +133,7 @@ input[type="text"] {
 
 .stat-box {
   background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 12px 16px;
 }
 
@@ -115,17 +147,29 @@ input[type="text"] {
   font-size: 1.4rem;
 }
 
+.unit-list {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
 .unit-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px 18px;
-  margin-bottom: 10px;
+  background: var(--row);
+  padding: 12px 16px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 15px;
+  gap: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.unit-card:nth-child(even) {
+  background: var(--row-alt);
+}
+
+.unit-card:last-child {
+  border-bottom: none;
 }
 
 .unit-info {
@@ -139,9 +183,45 @@ input[type="text"] {
 }
 
 .unit-meta {
+  display: flex;
+  gap: 8px;
   font-size: 0.8rem;
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: 2px;
+  min-width: 0;
+}
+
+.unit-pts {
+  flex: none;
+  color: var(--text);
+  opacity: 0.85;
+}
+
+.unit-kw {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.unit-kw:not(:empty)::before {
+  content: "· ";
+}
+
+details.unit-details {
+  margin-top: 6px;
+}
+
+details.unit-details summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding: 2px 0;
+  width: fit-content;
+}
+
+details.unit-details[open] summary {
+  color: var(--text);
 }
 
 .counters {
@@ -155,14 +235,11 @@ input[type="text"] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: #12141a;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  padding: 4px 6px;
 }
 
 .counter-label {
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 4px;
@@ -285,9 +362,43 @@ label.mag {
 
 .panel-box {
   background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 18px;
+}
+
+/* Builder form: sections separated by headings, not boxes */
+.form-heading {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 22px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+details.form-section {
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 10px 12px;
+  margin-bottom: 4px;
+}
+
+details.form-section > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+details.form-section > summary small {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+}
+
+details.form-section[open] > summary {
+  margin-bottom: 12px;
 }
 
 .form-group {
@@ -296,7 +407,7 @@ label.mag {
 
 .form-group label {
   display: block;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--muted);
   margin-bottom: 5px;
   font-weight: 600;
@@ -325,10 +436,12 @@ label.mag {
 
 .roster-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
   margin-bottom: 14px;
 }
 
@@ -336,8 +449,8 @@ label.mag {
   display: flex;
   justify-content: space-between;
   padding: 10px 12px;
-  background: #12141a;
-  border: 1px solid var(--border);
+  background: var(--row);
+  border: 1px solid var(--line);
   border-radius: 8px;
   margin-bottom: 8px;
 }
@@ -390,47 +503,67 @@ label.mag {
   color: white;
 }
 
-.gap-box {
-  background: #1e1b2e;
-  border: 1px solid #4f46e5;
-  border-radius: 8px;
+.roster-summary {
+  font-size: 0.88rem;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.gameplan {
+  background: var(--row);
+  border-radius: 10px;
   padding: 12px 14px;
-  margin-top: 16px;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  margin-bottom: 14px;
+}
+
+.gameplan-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+/* Callouts: calm background, coloured edge */
+.gap-box, .warn-box {
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  font-size: 0.88rem;
+  border-left: 3px solid;
+}
+
+.gap-box {
+  background: #191a2b;
+  border-color: #6366f1;
 }
 
 .warn-box {
-  background: #2a1818;
-  border: 1px solid #dc2626;
-  color: #fca5a5;
-  border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 14px;
-  font-size: 0.88rem;
+  background: #221a1a;
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.gap-box ul, .warn-box ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
 }
 
 .copy-btn {
-  background: #262b36;
+  background: #222734;
   color: white;
-  border: 1px solid var(--border);
-  padding: 7px 12px;
-  border-radius: 6px;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 9px;
   cursor: pointer;
   font-size: 0.85rem;
 }
 
 details.meta-drawer {
-  background: #12141a;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin-bottom: 14px;
-}
-
-details.meta-drawer summary {
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--accent);
+  margin: 18px 0 14px;
 }
 
 /* Build groups (loadouts of built models) */
@@ -500,9 +633,8 @@ details.meta-drawer summary {
 }
 
 .progress-box {
-  background: #12141a;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: var(--row);
+  border-radius: 10px;
   padding: 14px;
   font-size: 0.9rem;
 }
@@ -520,6 +652,285 @@ details.meta-drawer summary {
 
 #progress-log:empty {
   display: none;
+}
+
+/* --- Army setup: battle size, detachments, Force Disposition ----------------- */
+fieldset.army-setup {
+  border: none;
+  padding: 0;
+  margin: 0 0 8px;
+  min-width: 0;
+}
+
+fieldset.army-setup legend {
+  padding: 14px 0 0;
+  margin-top: 22px;
+  width: 100%;
+  border-top: 1px solid var(--line);
+}
+
+.setup-step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 0 6px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.setup-step small {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.step-no {
+  display: inline-grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  font-size: 0.75rem;
+}
+
+.setup-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.setup-row input {
+  width: 7rem;
+}
+
+.setup-row small, .setup-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+button.chip {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.chip small {
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+button.chip .badge {
+  margin: 0 4px 0 0;
+}
+
+button.chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+button.chip.active small {
+  color: #dbeafe;
+}
+
+button.chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  button.chip {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 0.95rem;
+  }
+}
+
+/* --- Generated list as cards ------------------------------------------------- */
+.roster-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.roster-card {
+  display: block;
+  padding: 14px;
+  border-radius: 12px;
+  margin: 0;
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.role-icon {
+  font-size: 1.6rem;
+  line-height: 1;
+  width: 2.2rem;
+  height: 2.2rem;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--card);
+  flex: none;
+}
+
+.card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-title strong {
+  font-size: 1.05rem;
+}
+
+.card-role {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.card-points {
+  font-weight: 700;
+  font-size: 1.15rem;
+  white-space: nowrap;
+}
+
+.card-points small {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.card-badges {
+  margin: 8px 0 0 -6px;
+}
+
+.card-lines {
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+
+.line-gear { color: #93c5fd; }
+.line-enh { color: #c4b5fd; }
+.line-lead { color: var(--muted); }
+
+.stat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.stat-line em {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.stat {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.6rem;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.stat small {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin-top: 10px;
+  -webkit-overflow-scrolling: touch;
+}
+
+table.weapons {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+table.weapons th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.72rem;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+table.weapons td {
+  padding: 6px;
+  border-bottom: 1px solid #1f232c;
+  white-space: nowrap;
+}
+
+table.weapons td:first-child {
+  white-space: normal;
+  min-width: 9rem;
+}
+
+table.weapons tr.chosen td:first-child {
+  font-weight: 600;
+}
+
+table.weapons .kw {
+  font-size: 0.72rem;
+  color: #fbbf24;
+}
+
+details.more {
+  margin-top: 8px;
+}
+
+details.more summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 6px 0;
+}
+
+.ability {
+  margin: 6px 0 10px;
+  font-size: 0.85rem;
+}
+
+.ability small {
+  color: var(--muted);
+}
+
+.ability p {
+  margin: 4px 0 0;
+  white-space: pre-line;
+  color: #d1d5db;
 }
 
 /* --- Hobby progress ---------------------------------------------------------- */

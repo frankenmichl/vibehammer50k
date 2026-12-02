@@ -9,7 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
-from database import DatabaseMissingError, fetch_all_faction_ids, fetch_units_for_faction
+from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
+                      fetch_units_for_faction)
 from inventory import get_faction_model_counts, load_inventory, unit_builds, update_unit_inventory
 from list_builder import _dataset, explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
@@ -60,6 +61,9 @@ class GenerateRequest(BaseModel):
     points_limit: int = Field(default=2000, ge=250, le=5000)
     inventory_mode: Literal["battle_ready", "built", "owned", "shopping"] = "built"
     think: bool = False
+    # Optional: the player fixes the detachments / Force Disposition (else the model picks).
+    detachments: list[str] = []
+    force_disposition: str | None = None
 
 
 @app.get("/")
@@ -184,6 +188,8 @@ async def api_generate(req: GenerateRequest):
         opponent_notes=req.opponent_notes,
         points_limit=req.points_limit,
         inventory_mode=req.inventory_mode,
+        detachment_choice=req.detachments,
+        disposition_choice=req.force_disposition,
         think=req.think,
     )
 
@@ -202,6 +208,7 @@ async def api_generate_stream(req: GenerateRequest):
                 faction_id=req.faction_id, opponent_faction=req.opponent_faction,
                 opponent_notes=req.opponent_notes, points_limit=req.points_limit,
                 inventory_mode=req.inventory_mode, think=req.think, progress=queue.put_nowait,
+                detachment_choice=req.detachments, disposition_choice=req.force_disposition,
             )
             queue.put_nowait({"step": "result", "result": result})
         except HTTPException as e:
@@ -224,6 +231,38 @@ async def api_generate_stream(req: GenerateRequest):
 
     return StreamingResponse(lines(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/detachments/{faction_id}")
+def api_detachments(faction_id: str):
+    """Everything the army-setup picker needs: battle sizes, the faction's
+    detachments with DP and Force Dispositions, and the meta's proven line-ups."""
+    detachments = fetch_detachments_for_faction(faction_id)
+    by_name = {d["name"]: d for d in detachments}
+    presets = []
+    for rank, line in enumerate(get_faction_meta(faction_id).get("preferred_detachments", []), start=1):
+        names = [n.strip() for n in line.split(" (")[0].split(" + ")]
+        if names and all(n in by_name for n in names):
+            presets.append({"rank": rank, "detachments": names,
+                            "dp": sum(by_name[n]["detachment_points"] or 0 for n in names)})
+    return {
+        "battle_sizes": [
+            {"id": "incursion", "name": "Incursion", "points": 1000, "dp": 2, "enhancements": 2},
+            {"id": "strike-force", "name": "Strike Force", "points": 2000, "dp": 3, "enhancements": 4},
+        ],
+        "detachments": [
+            {"name": d["name"], "dp": d["detachment_points"], "dispositions": d["force_dispositions"]}
+            for d in detachments
+        ],
+        "presets": presets,
+    }
+
+
+@app.get("/api/datasheets/{faction_id}")
+def api_datasheets(faction_id: str, units: str = ""):
+    """Compact datasheets for a comma-separated list of unit ids (one request per list)."""
+    ids = [u.strip() for u in units.split(",") if u.strip()][:60]
+    return fetch_datasheets(faction_id, ids)
 
 
 class ExplainRequest(BaseModel):

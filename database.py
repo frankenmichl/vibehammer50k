@@ -162,3 +162,36 @@ def fetch_leader_attachments() -> dict[str, list[str]]:
     for leader_id, bodyguard_id in rows:
         result.setdefault(leader_id, []).append(bodyguard_id)
     return result
+
+
+def fetch_datasheets(faction_id: str, unit_ids: list[str]) -> dict[str, dict]:
+    """Profiles, weapon profiles and abilities of the given units, for showing
+    compact datasheets: {unit_id: {"profiles": [...], "weapons": [...], "abilities": [...]}}."""
+    ids = list(dict.fromkeys(unit_ids))
+    if not ids:
+        return {}
+    marks = ",".join("?" * len(ids))
+    sheets = {u: {"profiles": [], "weapons": [], "abilities": []} for u in ids}
+    with closing(get_connection()) as conn:
+        for unit_id, stats_json in conn.execute(
+            f"SELECT id, stats_json FROM units WHERE faction_id = ? AND id IN ({marks})", (faction_id, *ids)
+        ):
+            try:
+                profiles = json.loads(stats_json) or []
+            except ValueError:
+                profiles = []
+            sheets[unit_id]["profiles"] = [p for p in profiles if isinstance(p, dict)]
+        for row in conn.execute(
+            f"""SELECT unit_id, profile, name, type, range, attacks, skill, strength, ap, damage, keywords
+                FROM weapons WHERE faction_id = ? AND unit_id IN ({marks}) ORDER BY unit_id, type DESC, name, profile""",
+            (faction_id, *ids),
+        ):
+            sheets[row[0]]["weapons"].append(dict(zip(
+                ("profile", "name", "type", "range", "attacks", "skill", "strength", "ap", "damage", "keywords"), row[1:])))
+        for unit_id, name, phases, description in conn.execute(
+            f"""SELECT unit_id, name, phases, description FROM abilities
+                WHERE faction_id = ? AND unit_id IN ({marks}) ORDER BY unit_id, name""",
+            (faction_id, *ids),
+        ):
+            sheets[unit_id]["abilities"].append({"name": name, "phases": phases, "description": description})
+    return {u: s for u, s in sheets.items() if s["profiles"] or s["weapons"]}

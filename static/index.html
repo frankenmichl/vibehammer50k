@@ -18,17 +18,17 @@
 <body>
 <div class="container">
   <header>
-    <h1>⚔️ Vibehammer 50.000</h1>
+    <h1><img src="/static/icon-192.png" alt="" class="logo"> Vibehammer <span>50.000</span></h1>
     <nav class="tabs">
       <button class="tab-btn active" data-tab="tab-inventory">📦 Army Inventory</button>
       <button class="tab-btn" data-tab="tab-builder">🤖 AI List Builder</button>
     </nav>
-    <div id="save-status" style="font-size:0.85rem; color:#10b981;">Ready</div>
+    <div id="save-status" class="save-status">Ready</div>
   </header>
 
   <!-- TAB 1: INVENTORY -->
   <div id="tab-inventory" class="tab-panel active">
-    <div class="controls">
+    <div class="controls toolbar">
       <select id="faction-select"></select>
       <input type="text" id="search-input" placeholder="Search unit or keyword (e.g. Terminator, Vehicle)...">
       <button class="toggle-owned" id="filter-owned-btn">Owned Only (Hide 0)</button>
@@ -48,13 +48,15 @@
       </div>
     </div>
 
-    <div id="units-list"></div>
+    <div id="units-list" class="unit-list"></div>
   </div>
 
   <!-- TAB 2: AI LIST BUILDER -->
   <div id="tab-builder" class="tab-panel">
     <div class="builder-grid">
-      <div class="panel-box">
+      <div class="panel-box builder-form">
+        <details class="form-section" id="ai-section">
+          <summary>AI model <small id="ai-summary"></small></summary>
         <div class="form-group">
           <label>AI Provider</label>
           <select id="llm-provider">
@@ -82,12 +84,15 @@
         <div class="form-group">
           <label class="mag"><input type="checkbox" id="ollama-think"> <span id="llm-think-label">Let the model think first (very slow; qwen3.6 often answers with nothing afterwards)</span></label>
         </div>
+        </details>
+
+        <h3 class="form-heading">Your army</h3>
         <div class="form-group">
-          <label>Your Faction</label>
+          <label>Faction</label>
           <select id="builder-faction"></select>
         </div>
         <div class="form-group">
-          <label>Collection Constraint Mode</label>
+          <label>Use models that are…</label>
           <select id="inventory-mode">
             <option value="battle_ready">Battle Ready Only (Painted)</option>
             <option value="built" selected>Built + Battle Ready</option>
@@ -96,8 +101,41 @@
           </select>
         </div>
 
-        <details class="meta-drawer">
-          <summary>📘 11th Edition Meta Briefing (Editable)</summary>
+        <fieldset class="army-setup">
+          <legend class="form-heading">Army setup</legend>
+          <div class="setup-step"><span class="step-no">1</span> Battle size</div>
+          <div class="chips" id="size-chips"></div>
+          <div class="setup-row">
+            <input type="number" id="points-limit" value="2000" step="250" min="250" max="5000" aria-label="Points limit">
+            <small id="size-hint"></small>
+          </div>
+
+          <div class="setup-step"><span class="step-no">2</span> Detachments <small id="dp-left"></small></div>
+          <div class="chips" id="preset-chips"></div>
+          <div class="chips" id="detachment-chips"></div>
+
+          <div class="setup-step"><span class="step-no">3</span> Force Disposition</div>
+          <div class="chips" id="disposition-chips"></div>
+        </fieldset>
+
+
+        <h3 class="form-heading">Opponent</h3>
+        <div class="form-group">
+          <label>Faction</label>
+          <select id="opponent-faction"></select>
+        </div>
+        <div class="form-group">
+          <label>Their list (optional)</label>
+          <input type="file" id="opponent-list-file" accept=".json,application/json">
+          <small style="color:var(--muted)">A New Recruit export ("json"). It sets the opponent's faction and puts the list into the notes below.</small>
+          <div id="opponent-list-status" style="font-size:0.85rem; margin-top:4px;"></div>
+        </div>
+        <div class="form-group">
+          <label>Notes (optional)</label>
+          <textarea id="opponent-notes" rows="2" placeholder="e.g. Heavy vehicle/monster skew, high toughness, fast melee pressure..."></textarea>
+        </div>
+        <details class="meta-drawer form-section">
+          <summary>Meta briefing <small>editable</small></summary>
           <div class="form-group" style="margin-top:10px;">
             <label>Preferred Detachments (one per line)</label>
             <textarea id="meta-detachments" rows="2"></textarea>
@@ -112,25 +150,6 @@
           </div>
           <button class="copy-btn" id="save-meta-btn" style="width:100%;">💾 Save Meta Briefing</button>
         </details>
-
-        <div class="form-group">
-          <label>Opponent Faction</label>
-          <select id="opponent-faction"></select>
-        </div>
-        <div class="form-group">
-          <label>Opponent's List (optional)</label>
-          <input type="file" id="opponent-list-file" accept=".json,application/json">
-          <small style="color:var(--muted)">A New Recruit export ("json"). It sets the opponent's faction and puts the list into the notes below.</small>
-          <div id="opponent-list-status" style="font-size:0.85rem; margin-top:4px;"></div>
-        </div>
-        <div class="form-group">
-          <label>Opponent Archetype / Notes (optional)</label>
-          <textarea id="opponent-notes" rows="2" placeholder="e.g. Heavy vehicle/monster skew, high toughness, fast melee pressure..."></textarea>
-        </div>
-        <div class="form-group">
-          <label>Points Limit (≤ 1000 = Incursion rules, otherwise Strike Force)</label>
-          <input type="number" id="points-limit" value="2000" step="250">
-        </div>
         <button class="primary-btn" id="generate-btn">✨ Generate Optimal List</button>
       </div>
 

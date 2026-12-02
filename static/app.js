@@ -113,6 +113,7 @@ function applyProviderUi() {
   if (p.urlLabel) document.getElementById("llm-url-label").textContent = p.urlLabel;
   document.getElementById("llm-think-label").textContent = p.think;
   document.getElementById("llm-hint").textContent = p.hint || "";
+  updateAiSummary();
 }
 
 async function loadModels() {
@@ -135,7 +136,10 @@ async function loadModels() {
   } catch (e) {
     console.warn("Could not fetch models:", e);
   }
-  if (models.length === 0) return;
+  if (models.length === 0) {
+    updateAiSummary();
+    return;
+  }
   sel.innerHTML = "";
   models.forEach(m => {
     const opt = document.createElement("option");
@@ -144,8 +148,20 @@ async function loadModels() {
     sel.appendChild(opt);
   });
   if (wanted && models.includes(wanted)) sel.value = wanted;
+  updateAiSummary();
 }
 
+// One line on the collapsed "AI model" section: "Ollama · qwen3.6:35b".
+const PROVIDER_NAMES = { ollama: "Ollama", anthropic: "Claude", openai: "OpenAI-compatible" };
+
+function updateAiSummary() {
+  const model = document.getElementById("ollama-model").value;
+  const problem = document.getElementById("llm-hint").textContent.startsWith("⚠");
+  document.getElementById("ai-summary").textContent =
+    `${PROVIDER_NAMES[currentProvider()] || currentProvider()} · ${model || "no model"}${problem ? " · ⚠ check settings" : ""}`;
+}
+
+document.getElementById("ollama-model").addEventListener("change", updateAiSummary);
 document.getElementById("ollama-model").addEventListener("change", e => {
   const settings = loadSettings();
   settings[modelSettingKey()] = e.target.value;
@@ -163,7 +179,130 @@ async function loadMetaForBuilderFaction(factionId) {
   document.getElementById("meta-detachments").value = (meta.preferred_detachments || []).join("\n");
   document.getElementById("meta-combos").value = (meta.core_combos || []).join("\n");
   document.getElementById("meta-avoid").value = (meta.avoid_units || []).join("\n");
+  loadArmySetup(factionId);
 }
+
+// --- Army setup: battle size -> detachments -> Force Disposition -------------
+// Nothing picked means the model chooses (guided by the meta briefing).
+let setup = { factionId: "", sizes: [], detachments: [], presets: [] };
+let chosenDetachments = [];
+let chosenDisposition = null;
+
+// "purge-the-foe" -> "Purge the Foe"
+function prettyDisposition(id) {
+  const small = new Set(["the", "of", "and", "a", "to"]);
+  return id.split("-").map((w, i) => (i && small.has(w)) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
+function pointsLimit() {
+  return parseInt(document.getElementById("points-limit").value, 10) || 2000;
+}
+
+function currentSize() {
+  // Same rule as the server: up to 1000 pts is Incursion.
+  const id = pointsLimit() <= 1000 ? "incursion" : "strike-force";
+  return setup.sizes.find(s => s.id === id) || { id, name: id, dp: id === "incursion" ? 2 : 3, enhancements: id === "incursion" ? 2 : 4 };
+}
+
+function dpOf(names) {
+  return names.reduce((sum, n) => sum + ((setup.detachments.find(d => d.name === n) || {}).dp || 0), 0);
+}
+
+function saveSetupChoice() {
+  const settings = loadSettings();
+  settings["setup-" + setup.factionId] = { detachments: chosenDetachments, disposition: chosenDisposition };
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // storage unavailable: just don't remember
+  }
+}
+
+async function loadArmySetup(factionId) {
+  try {
+    const res = await fetch("/api/detachments/" + encodeURIComponent(factionId));
+    if (!res.ok) return;
+    const data = await res.json();
+    setup = { factionId, sizes: data.battle_sizes, detachments: data.detachments, presets: data.presets };
+  } catch {
+    return;
+  }
+  const saved = loadSettings()["setup-" + factionId] || {};
+  chosenDetachments = (saved.detachments || []).filter(n => setup.detachments.some(d => d.name === n));
+  chosenDisposition = saved.disposition || null;
+  renderArmySetup();
+}
+
+function chip(label, { active = false, disabled = false, title = "", data = "" } = {}) {
+  return `<button type="button" class="chip${active ? " active" : ""}" ${disabled ? "disabled" : ""}
+    title="${esc(title)}" ${data}>${label}</button>`;
+}
+
+function renderArmySetup() {
+  const size = currentSize();
+  // A smaller battle size can make the chosen detachments too expensive.
+  if (dpOf(chosenDetachments) > size.dp) {
+    chosenDetachments = [];
+    chosenDisposition = null;
+  }
+  const dpUsed = dpOf(chosenDetachments);
+
+  // 1. Battle size
+  document.getElementById("size-chips").innerHTML = setup.sizes.map(s =>
+    chip(`${esc(s.name)} <small>${s.points}</small>`, { active: s.id === size.id && pointsLimit() === s.points, data: `data-points="${s.points}"` })
+  ).join("");
+  document.getElementById("size-hint").textContent = `${size.name}: ${size.dp} DP for detachments, up to ${size.enhancements} enhancements`;
+
+  // 2. Detachments: meta line-ups as presets, then every detachment
+  document.getElementById("dp-left").textContent = chosenDetachments.length
+    ? `${dpUsed} of ${size.dp} DP` : "— the AI chooses";
+  const same = names => names.length === chosenDetachments.length && names.every(n => chosenDetachments.includes(n));
+  document.getElementById("preset-chips").innerHTML =
+    chip("🤖 Let the AI choose", { active: !chosenDetachments.length, data: 'data-preset="ai"' })
+    + setup.presets.filter(p => p.dp <= size.dp).map(p =>
+      chip(`<span class="badge badge-meta">META #${p.rank}</span> ${esc(p.detachments.join(" + "))}`,
+        { active: same(p.detachments), title: `${p.dp} DP`, data: `data-preset="${esc(JSON.stringify(p.detachments))}"` })
+    ).join("");
+  document.getElementById("detachment-chips").innerHTML = setup.detachments.map(d => {
+    const on = chosenDetachments.includes(d.name);
+    return chip(`${esc(d.name)} <small>${d.dp} DP</small>`, {
+      active: on,
+      disabled: !on && dpUsed + d.dp > size.dp,
+      title: `Force Dispositions: ${d.dispositions.map(prettyDisposition).join(", ") || "none"}`,
+      data: `data-detachment="${esc(d.name)}"`,
+    });
+  }).join("");
+
+  // 3. Force Disposition: any one offered by a chosen detachment
+  const offered = [...new Set(chosenDetachments.flatMap(n => (setup.detachments.find(d => d.name === n) || {}).dispositions || []))];
+  if (chosenDisposition && !offered.includes(chosenDisposition)) chosenDisposition = null;
+  document.getElementById("disposition-chips").innerHTML = offered.length
+    ? chip("Any", { active: !chosenDisposition, data: 'data-disposition=""' })
+      + offered.map(fd => chip(esc(prettyDisposition(fd)), { active: chosenDisposition === fd, data: `data-disposition="${esc(fd)}"` })).join("")
+    : `<small class="setup-note">Pick detachments to choose one, or let the AI decide.</small>`;
+}
+
+document.querySelector(".army-setup").addEventListener("click", e => {
+  const btn = e.target.closest("button.chip");
+  if (!btn || btn.disabled) return;
+  if (btn.dataset.points) {
+    document.getElementById("points-limit").value = btn.dataset.points;
+    rememberField("points-limit");
+  } else if (btn.dataset.preset !== undefined) {
+    chosenDetachments = btn.dataset.preset === "ai" ? [] : JSON.parse(btn.dataset.preset);
+    chosenDisposition = null;
+  } else if (btn.dataset.detachment) {
+    const name = btn.dataset.detachment;
+    chosenDetachments = chosenDetachments.includes(name)
+      ? chosenDetachments.filter(n => n !== name) : [...chosenDetachments, name];
+  } else if (btn.dataset.disposition !== undefined) {
+    chosenDisposition = btn.dataset.disposition || null;
+  }
+  saveSetupChoice();
+  renderArmySetup();
+});
+
+document.getElementById("points-limit").addEventListener("input", renderArmySetup);
 
 async function populateFactionDropdowns(keepSelection = false) {
   const res = await fetch("/api/factions");
@@ -399,6 +538,24 @@ function bindBuildEditor(card, u) {
   });
 }
 
+// Unit rows whose "Loadouts & notes" are open survive a re-render.
+const openDetails = new Set();
+
+// "1 models = 80 pts, 2 models = 155 pts" -> "80 pts" / "from 65 pts"
+function shortPoints(points) {
+  const all = [...String(points || "").matchAll(/= (\d+) pts/g)].map(m => Number(m[1]));
+  if (!all.length) return points || "";
+  const low = Math.min(...all);
+  return all.length > 1 ? `from ${low} pts` : `${low} pts`;
+}
+
+function detailsSummary(u, wargearHtml) {
+  const parts = [wargearHtml ? "Loadouts & notes" : "Notes"];
+  if (u.builds && u.builds.length) parts.push(`${u.builds.length} build${u.builds.length === 1 ? "" : "s"}`);
+  if (u.notes) parts.push("📝");
+  return parts.join(" · ");
+}
+
 function render() {
   updateStats();
   const q = document.getElementById("search-input").value.toLowerCase();
@@ -420,12 +577,18 @@ function render() {
     card.innerHTML = `
       <div class="unit-info">
         <div class="unit-name"><button class="core-star${u.core ? " on" : ""}" title="Core list: the list builder includes starred units whenever it can" aria-pressed="${u.core ? "true" : "false"}">${u.core ? "★" : "☆"}</button>${esc(u.name)}${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
-        <div class="unit-meta">Points: ${esc(u.points)} | ${esc(u.keywords || "No keywords")}</div>
-        <div class="progress-slot">${progressHtml(u)}</div>
-        ${wargearHtml}
-        <div class="extra">
-          <input type="text" placeholder="Notes (e.g. paint scheme, proxy)..." value="${esc(u.notes)}">
+        <div class="unit-meta" title="${esc(u.points)}&#10;${esc(u.keywords || "")}">
+          <span class="unit-pts">${esc(shortPoints(u.points))}</span>
+          <span class="unit-kw">${esc(u.keywords || "")}</span>
         </div>
+        <div class="progress-slot">${progressHtml(u)}</div>
+        <details class="unit-details" ${openDetails.has(u.unit_id) ? "open" : ""}>
+          <summary>${esc(detailsSummary(u, wargearHtml))}</summary>
+          ${wargearHtml}
+          <div class="extra">
+            <input type="text" placeholder="Notes (e.g. paint scheme, proxy)..." value="${esc(u.notes)}">
+          </div>
+        </details>
       </div>
       <div class="counters">
         <div class="counter-group">
@@ -454,6 +617,11 @@ function render() {
         </div>
       </div>
     `;
+
+    const details = card.querySelector(".unit-details");
+    details.addEventListener("toggle", () => {
+      if (details.open) openDetails.add(u.unit_id); else openDetails.delete(u.unit_id);
+    });
 
     const star = card.querySelector(".core-star");
     star.addEventListener("click", () => {
@@ -497,6 +665,112 @@ const STOCK_BADGES = {
 };
 
 let lastGenerateParams = null;
+
+// --- List as cards, with compact datasheets ---------------------------------
+// A role icon from the model's free-text role ("Anti-Tank", "Objective holder"...).
+const ROLE_ICONS = [
+  [/tank|vehicle|monster|heavy|anti-armou?r/i, "💥"],
+  [/objective|scor|hold|action|secondar/i, "🚩"],
+  [/screen|chaff|block|bodyguard|tank(ing)? hits|wound soak/i, "🛡️"],
+  [/horde|infantry|anti-inf/i, "🔫"],
+  [/melee|assault|charge|blender|fight/i, "⚔️"],
+  [/deep strike|mobile|fast|flank|raid|harass/i, "🚀"],
+  [/support|buff|heal|leader|character|warlord/i, "✨"],
+  [/damage|fire ?power|shoot|gun/i, "🎯"],
+];
+
+function roleIcon(role) {
+  const hit = ROLE_ICONS.find(([re]) => re.test(role || ""));
+  return hit ? hit[1] : "•";
+}
+
+function rosterCardHtml(u, i) {
+  const badges = [
+    u.is_warlord ? '<span class="badge badge-wl">WARLORD</span>' : "",
+    u.core ? '<span class="badge badge-core" title="Starred in your core list">★ CORE</span>' : "",
+    u.meta_rank ? `<span class="badge badge-meta" title="Rank among the faction's most-taken units in winning lists">META #${esc(u.meta_rank)}</span>` : "",
+    STOCK_BADGES[u.stock] || "",
+    u.auto ? `<span class="badge" title="${esc(u.auto)} by the app to reach the points window">AUTO</span>` : "",
+  ].join("");
+  return `
+    <article class="roster-item roster-card" data-index="${i}" data-unit="${esc(u.unit_id)}">
+      <header class="card-head">
+        <span class="role-icon" title="${esc(u.role || "")}">${roleIcon(u.role)}</span>
+        <div class="card-title">
+          <strong>${esc(u.models)}× ${esc(u.name)}</strong>
+          <div class="card-role">${esc(u.role || "")}</div>
+        </div>
+        <div class="card-points">${esc(u.points)}<small> pts</small></div>
+      </header>
+      ${badges ? `<div class="card-badges">${badges}</div>` : ""}
+      <div class="card-lines">
+        ${u.loadout ? `<div class="line-gear">⚔️ ${esc(u.loadout)}</div>` : ""}
+        ${u.enhancement ? `<div class="line-enh">✨ ${esc(u.enhancement.name)} (+${esc(u.enhancement.points)} pts)</div>` : ""}
+        ${u.attached_to_name ? `<div class="line-lead">↳ leading ${esc(u.attached_to_name)}</div>` : ""}
+      </div>
+      <div class="unit-why"></div>
+      <div class="sheet"></div>
+    </article>`;
+}
+
+// "lethal-hits" -> "Lethal Hits", "sustained-hits-1" -> "Sustained Hits 1"
+function prettyKeyword(k) {
+  return k.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
+function profileChips(p) {
+  const chip = (label, value) => `<span class="stat"><small>${label}</small>${esc(value)}</span>`;
+  return chip("M", `${p.M ?? "-"}"`) + chip("T", p.T ?? "-") + chip("Sv", `${p.Sv ?? "-"}+`)
+    + (p.invuln_sv ? chip("Inv", `${p.invuln_sv}++`) : "")
+    + chip("W", p.W ?? "-") + chip("Ld", `${p.Ld ?? "-"}+`) + chip("OC", p.OC ?? "-");
+}
+
+function weaponRows(weapons) {
+  return weapons.map(w => `
+    <tr class="${w.chosen ? "chosen" : ""}">
+      <td>${w.type === "melee" ? "⚔️" : "🎯"} ${esc(w.profile || w.name)}
+        ${w.keywords ? `<div class="kw">${esc(w.keywords.split(",").map(k => prettyKeyword(k.trim())).filter(Boolean).join(", "))}</div>` : ""}</td>
+      <td>${esc(w.range)}</td><td>${esc(w.attacks)}</td><td>${esc(w.skill)}</td>
+      <td>${esc(w.strength)}</td><td>${esc(w.ap)}</td><td>${esc(w.damage)}</td>
+    </tr>`).join("");
+}
+
+function sheetHtml(sheet, loadout) {
+  const gear = (loadout || "").toLowerCase();
+  const weapons = sheet.weapons.map(w => ({ ...w, chosen: !!gear && gear.includes((w.name || "").toLowerCase()) }));
+  const chosen = weapons.filter(w => w.chosen);
+  const shown = chosen.length ? chosen : weapons;
+  const others = chosen.length ? weapons.filter(w => !w.chosen) : [];
+  const table = rows => `
+    <table class="weapons">
+      <thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  return `
+    ${sheet.profiles.map(p => `<div class="stat-line">${sheet.profiles.length > 1 ? `<em>${esc(p.name)}</em>` : ""}${profileChips(p)}</div>`).join("")}
+    ${shown.length ? `<div class="table-wrap">${table(weaponRows(shown))}</div>` : ""}
+    ${others.length ? `<details class="more"><summary>Other weapons (${others.length})</summary><div class="table-wrap">${table(weaponRows(others))}</div></details>` : ""}
+    ${sheet.abilities.length ? `<details class="more"><summary>Abilities (${sheet.abilities.length})</summary>
+      ${sheet.abilities.map(a => `<div class="ability"><strong>${esc(a.name)}</strong>${a.phases ? ` <small>${esc(a.phases)}</small>` : ""}<p>${esc(a.description)}</p></div>`).join("")}
+    </details>` : ""}`;
+}
+
+async function loadDatasheets(factionId, units) {
+  if (!factionId || !units.length) return;
+  try {
+    const ids = [...new Set(units.map(u => u.unit_id))].join(",");
+    const res = await fetch(`/api/datasheets/${encodeURIComponent(factionId)}?units=${encodeURIComponent(ids)}`);
+    if (!res.ok) return;
+    const sheets = await res.json();
+    document.querySelectorAll(".roster-card").forEach(card => {
+      const sheet = sheets[card.dataset.unit];
+      const u = units[Number(card.dataset.index)];
+      if (sheet && u) card.querySelector(".sheet").innerHTML = sheetHtml(sheet, u.loadout);
+    });
+  } catch {
+    // datasheets are a bonus; the list itself is already shown
+  }
+}
 
 // --- Opponent's list from a New Recruit JSON export ---------------------------
 document.getElementById("opponent-list-file").addEventListener("change", async e => {
@@ -773,7 +1047,9 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
         opponent_faction: document.getElementById("opponent-faction").value,
         opponent_notes: document.getElementById("opponent-notes").value,
         points_limit: parseInt(document.getElementById("points-limit").value, 10),
-        inventory_mode: document.getElementById("inventory-mode").value
+        inventory_mode: document.getElementById("inventory-mode").value,
+        detachments: chosenDetachments,
+        force_disposition: chosenDisposition
       })
     });
 
@@ -827,36 +1103,18 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
         s.auto ? `${s.auto} added by the app` : "",
         s.other ? `${s.other} chosen by the model for this matchup` : "",
       ].filter(Boolean);
-      html += `<p style="font-size:0.88rem; color:var(--muted); margin:0 0 10px;"><strong>${esc(s.units)} units:</strong> ${esc(parts.join(", "))}.</p>`;
+      html += `<p class="roster-summary"><strong>${esc(s.units)} units:</strong> ${esc(parts.join(", "))}.</p>`;
     }
 
     html += `<div id="explain-box"></div>`;
 
     if (data.strategy) {
-      html += `<p style="background:#12141a; padding:12px; border-radius:8px; font-size:0.92rem; line-height:1.5; margin-top:0;"><strong>Tactical Gameplan:</strong> ${esc(data.strategy)}</p>`;
+      html += `<div class="gameplan"><div class="gameplan-title">🗺️ Game plan</div>${esc(data.strategy)}</div>`;
     }
 
-    (data.units || []).forEach((u, i) => {
-      const gearLine = u.loadout ? `<div style="font-size:0.82rem; color:#93c5fd; margin-top:2px;">⚔️ ${esc(u.loadout)}</div>` : "";
-      const enhLine = u.enhancement ? `<div style="font-size:0.82rem; color:#c4b5fd; margin-top:2px;">✨ ${esc(u.enhancement.name)} (+${esc(u.enhancement.points)} pts)</div>` : "";
-      const leadLine = u.attached_to_name ? `<div style="font-size:0.82rem; color:var(--muted); margin-top:2px;">↳ leading ${esc(u.attached_to_name)}</div>` : "";
-      html += `
-        <div class="roster-item" data-index="${i}">
-          <div>
-            <strong>${esc(u.models)}× ${esc(u.name)}</strong>
-            ${u.is_warlord ? '<span class="badge badge-wl">WARLORD</span>' : ''}
-            ${u.core ? '<span class="badge badge-core" title="Starred in your core list">★ CORE</span>' : ''}
-            ${u.meta_rank ? `<span class="badge badge-meta" title="Rank among the faction's most-taken units in winning lists">META #${esc(u.meta_rank)}</span>` : ''}
-            ${STOCK_BADGES[u.stock] || ''}
-            ${u.auto ? `<span class="badge" title="${esc(u.auto)} by the app to reach the points window">AUTO</span>` : ''}
-            ${gearLine}${enhLine}${leadLine}
-            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${esc(u.role)}</div>
-            <div class="unit-why"></div>
-          </div>
-          <div style="font-weight:700; color:#e5e7eb;">${esc(u.points)} pts</div>
-        </div>
-      `;
-    });
+    html += `<div class="roster-cards">`;
+    (data.units || []).forEach((u, i) => { html += rosterCardHtml(u, i); });
+    html += `</div>`;
 
     if (data.gaps && data.gaps.length > 0) {
       html += `<div class="gap-box"><strong>🛠️ Hobby & Shopping Checklist:</strong><ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">`;
@@ -871,6 +1129,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
     }
 
     out.innerHTML = html;
+    loadDatasheets(lastGenerateParams.faction_id, data.units || []);
   } catch (err) {
     out.innerHTML = `<div class="warn-box">Connection error: ${esc(err.message)}</div>`;
   } finally {
