@@ -8,7 +8,13 @@ def load_meta_guides() -> dict:
 
 
 def get_faction_meta(faction_id: str) -> dict:
+    """A faction's meta briefing; a Space Marine chapter without its own falls
+    back to the Adeptus Astartes one."""
+    from factions import parent_of
+
     guides = load_meta_guides()
+    if faction_id not in guides and parent_of(faction_id) in guides:
+        faction_id = parent_of(faction_id)
     return guides.get(
         faction_id,
         {

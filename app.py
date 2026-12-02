@@ -1,6 +1,5 @@
 import asyncio
 import json
-from functools import lru_cache
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -12,7 +11,8 @@ from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
                       fetch_units_for_faction)
 from inventory import get_faction_model_counts, load_inventory, unit_builds, update_unit_inventory
-from list_builder import _dataset, explain_army_list, generate_army_list
+from factions import allows_unit, chapters_of, name_of, parent_of, unit_faction
+from list_builder import explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, save_faction_meta
 from newrecruit import describe_list, from_newrecruit
@@ -71,40 +71,33 @@ def serve_index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
-@lru_cache(maxsize=1)
-def faction_names() -> dict[str, str]:
-    """Display names ("T’au Empire") for faction ids ("tau-empire")."""
-    try:
-        return {f.id: f.name for f in _dataset().factions}
-    except Exception:  # names are cosmetic; fall back to ids
-        return {}
-
-
 @app.get("/api/factions")
 def api_factions():
-    faction_ids = fetch_all_faction_ids()
+    """Factions with display names, most-collected first; Space Marine chapters
+    follow Adeptus Astartes (they share its collection)."""
     inv = load_inventory()
     counts = get_faction_model_counts(inv)
 
-    names = faction_names()
-    result = [
-        {
-            "id": f_id,
-            "name": names.get(f_id, f_id),
-            "total_models": counts.get(f_id, 0),
-            "has_models": counts.get(f_id, 0) > 0,
-        }
-        for f_id in faction_ids
-    ]
-    result.sort(key=lambda x: (not x["has_models"], -x["total_models"], x["id"]))
+    def entry(f_id, parent=None):
+        total = counts.get(parent or f_id, 0)
+        return {"id": f_id, "name": name_of(f_id), "parent": parent, "total_models": total, "has_models": total > 0}
+
+    top = sorted((entry(f) for f in fetch_all_faction_ids()),
+                 key=lambda x: (not x["has_models"], -x["total_models"], x["id"]))
+    result = []
+    for f in top:
+        result.append(f)
+        result.extend(entry(c, f["id"]) for c in chapters_of(f["id"]))
     return result
 
 
 @app.get("/api/units/{faction_id}")
 def api_units(faction_id: str):
-    db_units = fetch_units_for_faction(faction_id)
+    # A chapter shows the Astartes collection, without other chapters' units.
+    db_units = [u for u in fetch_units_for_faction(unit_faction(faction_id))
+                if parent_of(faction_id) is None or allows_unit(faction_id, u["restricted_to"])]
     inv = load_inventory()
-    saved_units = inv.get("factions", {}).get(faction_id, {}).get("units", [])
+    saved_units = inv.get("factions", {}).get(unit_faction(faction_id), {}).get("units", [])
     inv_map = {u["unit_id"]: u for u in saved_units}
 
     result = []
@@ -125,7 +118,8 @@ def api_units(faction_id: str):
             "keywords": u["keywords"],
             "points": pts_display,
             "weapon_names": u["weapon_names"],
-            "restricted_to": u["restricted_to"],
+            # Within its own chapter a chapter unit is an ordinary unit.
+            "restricted_to": "" if parent_of(faction_id) else u["restricted_to"],
             "battle_ready": models.get("battle_ready", 0),
             "built": models.get("built", 0),
             "owned": models.get("owned", 0),
@@ -139,7 +133,7 @@ def api_units(faction_id: str):
 @app.post("/api/inventory/update")
 def api_update_inventory(req: UpdateInventoryRequest):
     total = update_unit_inventory(
-        req.faction_id,
+        unit_faction(req.faction_id),  # chapters share the Astartes collection
         req.unit_id,
         req.unit_name,
         req.battle_ready,
@@ -262,7 +256,7 @@ def api_detachments(faction_id: str):
 def api_datasheets(faction_id: str, units: str = ""):
     """Compact datasheets for a comma-separated list of unit ids (one request per list)."""
     ids = [u.strip() for u in units.split(",") if u.strip()][:60]
-    return fetch_datasheets(faction_id, ids)
+    return fetch_datasheets(unit_faction(faction_id), ids)
 
 
 class ExplainRequest(BaseModel):

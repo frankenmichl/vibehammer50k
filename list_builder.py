@@ -1,7 +1,6 @@
 import difflib
 import json
 import re
-from functools import lru_cache
 
 from fastapi import HTTPException
 
@@ -12,6 +11,7 @@ from database import (
     fetch_leader_attachments,
     fetch_units_for_faction,
 )
+from factions import allows_unit, dataset, unit_faction
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, load_inventory, models_for_loadout, unit_builds
@@ -36,10 +36,7 @@ IGNORED_RULE_CODES = {
 }
 
 
-@lru_cache(maxsize=1)
-def _dataset():
-    from wh40kdc import Dataset
-    return Dataset.embedded()
+_dataset = dataset  # the cached wh40kdc dataset (factions.py)
 
 
 def enhancement_key(name: str) -> str:
@@ -138,7 +135,9 @@ def _rule_violations(
     ds = _dataset()
     spec_units = []
     for u in units:
-        view = ds.units.get_in_faction(u["unit_id"], faction_id)
+        # Chapters have no units of their own: they live under Adeptus Astartes.
+        view = ds.units.get_in_faction(u["unit_id"], faction_id) or \
+            ds.units.get_in_faction(u["unit_id"], unit_faction(faction_id))
         counts = {}
         if view is not None:
             base = ds.loadout_of(view.raw).base(u["models"])
@@ -634,7 +633,9 @@ async def generate_army_list(
     if inventory_mode not in INVENTORY_MODES:
         raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
 
-    units = fetch_units_for_faction(faction_id)
+    # A chapter (Blood Angels...) uses the Astartes units, collection and meta,
+    # but its own detachments, and the rules engine checks it as that chapter.
+    units = fetch_units_for_faction(unit_faction(faction_id))
     if not units:
         raise HTTPException(status_code=404, detail="No units found for this faction.")
     detachments = fetch_detachments_for_faction(faction_id)
@@ -662,7 +663,7 @@ async def generate_army_list(
     leader_map = fetch_leader_attachments()
 
     inv = load_inventory()
-    faction_inv = inv.get("factions", {}).get(faction_id, {}).get("units", [])
+    faction_inv = inv.get("factions", {}).get(unit_faction(faction_id), {}).get("units", [])
     inv_full_lookup = {u["unit_id"]: u for u in faction_inv}
 
     meta = get_faction_meta(faction_id)
@@ -678,7 +679,8 @@ async def generate_army_list(
 
     for u in units:
         opts = u["point_options"]
-        if not opts or u["restricted_to"]:  # e.g. Ultramarines-only units in the Space Marine pool
+        # Chapter-only units (e.g. Ultramarines) only for that chapter.
+        if not opts or not allows_unit(faction_id, u["restricted_to"]):
             continue
         u_id = u["unit_id"]
         inv_entry = inv_full_lookup.get(u_id, {})

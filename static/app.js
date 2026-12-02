@@ -319,9 +319,12 @@ async function populateFactionDropdowns(keepSelection = false) {
     factions.forEach(f => {
       const opt = document.createElement("option");
       opt.value = f.id;
-      opt.textContent = f.has_models
-        ? "★ " + (f.name || f.id) + " (" + f.total_models + " models)"
-        : (f.name || f.id);
+      // Chapters sit under Adeptus Astartes and share its collection.
+      opt.textContent = f.parent
+        ? "\u00a0\u00a0\u00a0↳ " + (f.name || f.id)
+        : f.has_models
+          ? "★ " + (f.name || f.id) + " (" + f.total_models + " models)"
+          : (f.name || f.id);
       sel.appendChild(opt);
     });
     if (keepSelection && prevVal) {

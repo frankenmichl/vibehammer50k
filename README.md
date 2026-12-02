@@ -81,6 +81,7 @@ is needed.
 | `build_db.py` | Imports wh40kdc into SQLite (`wh40k.db`) |
 | `database.py` | Queries against `wh40k.db` |
 | `inventory.py` / `meta.py` / `storage.py` | Collection and meta-briefing JSON files |
+| `factions.py` | Faction names and Space Marine chapters (Astartes units, chapter detachments) |
 | `list_builder.py` | Prompting the LLM and validating the returned roster |
 | `llm.py` | Chat backends: Ollama, Claude (Anthropic API), OpenAI-compatible |
 | `autofill.py` | Tops up a legal-but-short roster with the faction's most-taken units |
@@ -89,8 +90,6 @@ is needed.
 
 ## Known limitations
 
-- Space Marine chapters (Blood Angels, Ultramarines, …) are not selectable as
-  separate factions yet; their units live under `adeptus-astartes`.
 - Wargear is free text from the LLM; only "statically built" models are
   checked against the weapons you marked in the inventory.
 - The browser sends the LLM server URL, and `OPENAI_API_KEY` is sent to that
