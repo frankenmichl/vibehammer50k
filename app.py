@@ -23,6 +23,7 @@ from inventory import (add_custom_faction, delete_custom_faction, get_faction_mo
 from factions import (allows_unit, base_of, chapters_of, custom_factions, group_of, is_chapter_army, is_custom,
                       known_base, name_of, new_custom_id, rules_faction, unit_faction)
 from list_builder import ArmyContext, explain_army_list, generate_army_list
+from wargear import wargear_options
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, load_meta_guides, save_faction_meta
 from list_import import describe_list, from_newrecruit, import_list
@@ -261,6 +262,7 @@ def api_editor_options(faction_id: str):
             "tiers": [{"min": o["models_min"], "max": o["models"], "points": o["points"]} for o in tiers],
             "warlord_eligible": bool(u.get("warlord_eligible")),
             "leads": [b for b in ctx.leader_map.get(uid, []) if b in ctx.unit_lookup],
+            "wargear": wargear_options(faction_id, uid),
         }
     return {
         "units": units,
@@ -547,7 +549,10 @@ def api_detachments(faction_id: str):
 def api_datasheets(faction_id: str, units: str = ""):
     """Compact datasheets for a comma-separated list of unit ids (one request per list)."""
     ids = [u.strip() for u in units.split(",") if u.strip()][:60]
-    return fetch_datasheets(unit_faction(faction_id), ids)
+    sheets = fetch_datasheets(unit_faction(faction_id), ids)
+    for uid, sheet in sheets.items():
+        sheet["options"] = wargear_options(faction_id, uid)
+    return sheets
 
 
 class ExplainRequest(BaseModel):

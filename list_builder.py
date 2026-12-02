@@ -12,6 +12,7 @@ from database import (
     fetch_units_for_faction,
 )
 from factions import allows_unit, dataset, label, rules_faction, unit_faction
+from wargear import options_line
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, load_inventory, models_for_loadout, unit_builds
@@ -579,7 +580,7 @@ d. Spend the remaining points on upgrades (bigger squads, enhancements) before c
 
 STRICT RULES:
 1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts.
-2. Give every unit a weapon `loadout`. If a unit lists "Builds", only that many models can carry each glued loadout (magnetized models can carry anything).
+2. Give every unit a weapon `loadout`, using only its listed Options and respecting its Limits (e.g. "max 1, 2 at 6+ models"). If a unit lists "Builds", only that many models can carry each glued loadout (magnetized models can carry anything).
 3. Enhancements: at most {enhancement_limit(battle_size)}, only from your chosen detachments, only on non-Epic-Hero CHARACTERs, each at most once, one per CHARACTER. Use them to fill leftover points.
 4. Exactly ONE unit marked "Warlord-eligible" has "is_warlord": true (a "Supreme Commander" in the list must be the Warlord).
 5. A Leader may join a unit listed in its "Can lead". Put "attached_to" on the LEADER's entry, set to the unit_id of the unit it leads (that unit must also be in the roster). Never put "attached_to" on the led unit.
@@ -726,6 +727,9 @@ class ArmyContext:
                 warlord_str = ""
             stat_str = f" | {u['stats']}" if u["stats"] else ""
             w_str = f" | Weapons: {', '.join(u['weapons'][:6])}" if u["weapons"] else ""
+            # What the datasheet allows (e.g. "Limits: Plasmacyte: max 1, 2 at 6+ models").
+            opts = options_line(faction_id, u_id)
+            w_str += f" | {opts}" if opts else ""
 
             core_str = "★ PLAYER CORE | " if is_core else ""
             prompt_candidates.append(

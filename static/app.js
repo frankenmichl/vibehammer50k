@@ -1182,6 +1182,7 @@ function editCardHtml(u, i) {
       <label class="edit-field">Wargear
         <input type="text" data-act="loadout" value="${esc(u.loadout)}" placeholder="e.g. Gauss cannon">
       </label>
+      ${wargearHtml(opt.wargear)}
     </article>`;
 }
 
@@ -1566,6 +1567,19 @@ function weaponRows(weapons) {
     </tr>`).join("");
 }
 
+// What the datasheet allows: limits always visible (they're what gets broken),
+// model types and choices collapsed.
+function wargearHtml(o) {
+  if (!o) return "";
+  const limits = (o.limits || []).map(l => `<div class="wg-limit">⚖️ ${esc(l)}</div>`).join("");
+  const more = (o.models || []).length > 1 || (o.choices || []).length;
+  return limits + (more ? `
+    <details class="more"><summary>Wargear options</summary>
+      ${(o.models || []).length > 1 ? `<div class="wg-line"><strong>Models:</strong> ${esc(o.models.join(", "))}</div>` : ""}
+      ${(o.choices || []).map(c => `<div class="wg-line">${esc(c)}</div>`).join("")}
+    </details>` : "");
+}
+
 function sheetHtml(sheet, loadout) {
   const gear = (loadout || "").toLowerCase();
   const weapons = sheet.weapons.map(w => ({ ...w, chosen: !!gear && gear.includes((w.name || "").toLowerCase()) }));
@@ -1581,6 +1595,7 @@ function sheetHtml(sheet, loadout) {
     ${sheet.profiles.map(p => `<div class="stat-line">${sheet.profiles.length > 1 ? `<em>${esc(p.name)}</em>` : ""}${profileChips(p)}</div>`).join("")}
     ${shown.length ? `<div class="table-wrap">${table(weaponRows(shown))}</div>` : ""}
     ${others.length ? `<details class="more"><summary>Other weapons (${others.length})</summary><div class="table-wrap">${table(weaponRows(others))}</div></details>` : ""}
+    ${wargearHtml(sheet.options)}
     ${sheet.abilities.length ? `<details class="more"><summary>Abilities (${sheet.abilities.length})</summary>
       ${sheet.abilities.map(a => `<div class="ability"><strong>${esc(a.name)}</strong>${a.phases ? ` <small>${esc(a.phases)}</small>` : ""}<p>${esc(a.description)}</p></div>`).join("")}
     </details>` : ""}`;
