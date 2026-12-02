@@ -418,6 +418,21 @@ details.form-section[open] > summary {
   box-sizing: border-box;
 }
 
+/* Checkboxes sit next to their text, not on a full-width line of their own */
+.form-group input[type="checkbox"] {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+
+.form-group label.mag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .primary-btn {
   width: 100%;
   background: var(--accent);
@@ -496,6 +511,46 @@ details.form-section[open] > summary {
 
 .core-star.on {
   color: #fbbf24;
+}
+
+.ban-btn {
+  background: none;
+  border: none;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 4px 8px 4px 0;
+  cursor: pointer;
+  vertical-align: middle;
+  opacity: 0.25;
+  filter: grayscale(1);
+}
+
+.ban-btn.on {
+  opacity: 1;
+  filter: none;
+}
+
+/* A banned unit: still in the collection, never offered to the AI */
+.unit-card.banned .unit-title,
+.unit-card.banned .unit-meta {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.rules-preview {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 2px 0 0 24px;
+}
+
+.notebook-wide {
+  grid-column: 1 / -1;
+}
+
+.notebook-grid label small {
+  font-weight: 400;
+  margin-left: 4px;
 }
 
 .badge-wl {
@@ -1608,6 +1663,11 @@ body {
 
   .core-star {
     font-size: 1.7rem;
+    padding: 8px 12px 8px 0;
+  }
+
+  .ban-btn {
+    font-size: 1.3rem;
     padding: 8px 12px 8px 0;
   }
 

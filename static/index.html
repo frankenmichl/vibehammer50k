@@ -69,6 +69,9 @@
         <label>📝 Notes
           <textarea data-section="notes" rows="3" placeholder="Transfers, magnetising, plans, anything else"></textarea>
         </label>
+        <label class="notebook-wide">🤖 Rules for the AI <small>always given to the AI for this army, above the meta</small>
+          <textarea data-section="ai_rules" rows="3" placeholder="e.g. Never take Flayed Ones. We play with Legends units. Our club tables have lots of cover: prefer melee and deep strike."></textarea>
+        </label>
       </div>
     </details>
 
@@ -124,6 +127,10 @@
         <div class="form-group">
           <label>Faction</label>
           <select id="builder-faction"></select>
+        </div>
+        <div class="form-group">
+          <label class="mag"><input type="checkbox" id="use-player-rules" checked> Follow my 🤖 rules for this army</label>
+          <small id="player-rules-preview" class="rules-preview"></small>
         </div>
         <div class="form-group">
           <label>Use models that are…</label>

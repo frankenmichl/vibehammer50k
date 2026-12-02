@@ -93,6 +93,7 @@ def update_unit_inventory(
     builds: list[dict],
     notes: str,
     core: bool = False,
+    banned: bool = False,
 ) -> int:
     battle_ready, built, owned = max(0, battle_ready), max(0, built), max(0, owned)
     total = battle_ready + built + owned
@@ -104,7 +105,7 @@ def update_unit_inventory(
         f_entry = factions.setdefault(faction_id, {"units": []})
         units_list = [u for u in f_entry["units"] if u["unit_id"] != unit_id]
 
-        if total > 0 or builds or notes.strip() or core:
+        if total > 0 or builds or notes.strip() or core or banned:
             entry = {
                 "unit_id": unit_id,
                 "name": unit_name,
@@ -112,8 +113,10 @@ def update_unit_inventory(
                 "builds": builds,
                 "notes": notes.strip(),
             }
-            if core:  # starred: part of the core list the player wants to play
+            if core and not banned:  # starred: part of the core list the player wants to play
                 entry["core"] = True
+            if banned:  # never offered to the AI for this army
+                entry["banned"] = True
             units_list.append(entry)
 
         units_list.sort(key=lambda x: x["name"])
@@ -139,7 +142,8 @@ def delete_custom_faction(faction_id: str) -> None:
         save_inventory(inv)
 
 
-NOTEBOOK_SECTIONS = ("scheme", "basing", "lore", "notes")
+# "ai_rules": the player's own instructions for this army, always given to the AI.
+NOTEBOOK_SECTIONS = ("scheme", "basing", "lore", "notes", "ai_rules")
 
 
 def get_notebook(faction_id: str) -> dict:

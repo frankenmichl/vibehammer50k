@@ -3,7 +3,7 @@
 
 def test_notebook_round_trip_and_separate_per_army(client):
     empty = client.get("/api/notebook/necrons").json()
-    assert empty == {"scheme": "", "basing": "", "lore": "", "notes": "", "updated": None}
+    assert empty == {"scheme": "", "basing": "", "lore": "", "notes": "", "ai_rules": "", "updated": None}
     saved = client.put("/api/notebook/necrons", json={"scheme": "Leadbelcher, Nuln Oil", "basing": "Astrogranite"}).json()
     assert saved["scheme"] == "Leadbelcher, Nuln Oil" and saved["lore"] == "" and saved["updated"]
     assert client.get("/api/notebook/necrons").json()["basing"] == "Astrogranite"

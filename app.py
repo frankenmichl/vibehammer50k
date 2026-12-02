@@ -53,6 +53,7 @@ class UpdateInventoryRequest(BaseModel):
     builds: list[BuildGroup] = []
     notes: str = ""
     core: bool = False
+    banned: bool = False
 
 
 class MetaUpdateRequest(BaseModel):
@@ -75,6 +76,8 @@ class GenerateRequest(BaseModel):
     # Optional: the player fixes the detachments / Force Disposition (else the model picks).
     detachments: list[str] = []
     force_disposition: str | None = None
+    # The player's own rules for the army (hobby notebook) can be switched off.
+    use_player_rules: bool = True
 
 
 @app.get("/")
@@ -116,6 +119,7 @@ class NotebookRequest(BaseModel):
     basing: str = Field(default="", max_length=20000)
     lore: str = Field(default="", max_length=20000)
     notes: str = Field(default="", max_length=20000)
+    ai_rules: str = Field(default="", max_length=5000)
 
 
 @app.get("/api/notebook/{faction_id}")
@@ -219,6 +223,7 @@ def api_units(faction_id: str):
             "builds": unit_builds(saved),
             "notes": saved.get("notes", ""),
             "core": bool(saved.get("core")),
+            "banned": bool(saved.get("banned")),
         })
     return result
 
@@ -235,6 +240,7 @@ def api_update_inventory(req: UpdateInventoryRequest):
         [g.model_dump() for g in req.builds],
         req.notes,
         req.core,
+        req.banned,
     )
     return {"status": "ok", "total_models": total}
 
@@ -508,6 +514,7 @@ async def api_generate(req: GenerateRequest):
         inventory_mode=req.inventory_mode,
         detachment_choice=req.detachments,
         disposition_choice=req.force_disposition,
+        use_player_rules=req.use_player_rules,
         think=req.think,
     ))
 
@@ -527,6 +534,7 @@ async def api_generate_stream(req: GenerateRequest):
                 opponent_notes=req.opponent_notes, points_limit=req.points_limit,
                 inventory_mode=req.inventory_mode, think=req.think, progress=queue.put_nowait,
                 detachment_choice=req.detachments, disposition_choice=req.force_disposition,
+                use_player_rules=req.use_player_rules,
             )
             queue.put_nowait({"step": "result", "result": keep_list(req, result)})
         except HTTPException as e:

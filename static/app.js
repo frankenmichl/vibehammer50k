@@ -27,6 +27,10 @@ function activateTab(tabId, { showLists = true } = {}) {
     loadDataTab();
     loadRulesInfo();
   }
+  if (tabId === "tab-builder") {
+    // The rules may just have been edited in the inventory's notebook.
+    loadPlayerRulesPreview(document.getElementById("builder-faction").value);
+  }
   if (tabId === "tab-lists") {
     listOut = document.getElementById("lists-output");
     if (showLists && !editState) showSavedLists();
@@ -170,7 +174,7 @@ document.getElementById("snapshot-list").addEventListener("click", async e => {
 // Form fields whose last value is restored on the next visit.
 const REMEMBERED_FIELDS = [
   "faction-select", "llm-provider", "ollama-url", "openai-url", "ollama-think", "builder-faction", "lists-faction",
-  "inventory-mode", "opponent-faction", "opponent-notes", "points-limit"
+  "inventory-mode", "opponent-faction", "opponent-notes", "points-limit", "use-player-rules"
 ];
 const SETTINGS_KEY = "vibehammer.settings";
 
@@ -317,6 +321,21 @@ async function loadMetaForBuilderFaction(factionId) {
   document.getElementById("meta-combos").value = (meta.core_combos || []).join("\n");
   document.getElementById("meta-avoid").value = (meta.avoid_units || []).join("\n");
   loadArmySetup(factionId);
+  loadPlayerRulesPreview(factionId);
+}
+
+// Show which of the player's own rules the AI will follow (from the hobby notebook).
+async function loadPlayerRulesPreview(factionId) {
+  const el = document.getElementById("player-rules-preview");
+  try {
+    const book = await (await fetch("/api/notebook/" + encodeURIComponent(factionId))).json();
+    const rules = (book.ai_rules || "").trim();
+    el.textContent = rules
+      ? `“${rules.length > 140 ? rules.slice(0, 140) + "…" : rules}”`
+      : "None yet: write them in the inventory's hobby notebook (🤖 Rules for the AI).";
+  } catch {
+    el.textContent = "";
+  }
 }
 
 // --- Army setup: battle size -> detachments -> Force Disposition -------------
@@ -521,7 +540,7 @@ async function applyServerConfig() {
 
 async function init() {
   await applyServerConfig();
-  ["llm-provider", "ollama-think", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
+  ["llm-provider", "ollama-think", "inventory-mode", "opponent-notes", "points-limit", "use-player-rules"].forEach(restoreField);
   // Remembered server URLs only where the server allows choosing them.
   ["ollama-url", "openai-url"].forEach(id => { if (!document.getElementById(id).dataset.locked) restoreField(id); });
   await populateFactionDropdowns(false);
@@ -646,7 +665,7 @@ function autosize(el) {
 function notebookStatus(book) {
   const filled = notebookFields().filter(t => t.value.trim()).length;
   document.getElementById("notebook-status").textContent = book.updated
-    ? `${filled} of 4 sections · last edited ${new Date(book.updated).toLocaleDateString()}`
+    ? `${filled} of ${notebookFields().length} sections · last edited ${new Date(book.updated).toLocaleDateString()}`
     : "empty: note your colour scheme and basing for later";
 }
 
@@ -772,7 +791,8 @@ function saveUnit(u) {
     owned: u.owned,
     builds: u.builds || [],
     notes: u.notes,
-    core: Boolean(u.core)
+    core: Boolean(u.core),
+    banned: Boolean(u.banned)
   });
   const statusEl = document.getElementById("save-status");
   statusEl.textContent = "Saving...";
@@ -899,7 +919,7 @@ function render() {
 
   const filtered = allUnits.filter(u => {
     const matchesQuery = u.name.toLowerCase().includes(q) || (u.keywords && u.keywords.toLowerCase().includes(q));
-    const hasModels = (u.battle_ready + u.built + u.owned) > 0 || u.core;
+    const hasModels = (u.battle_ready + u.built + u.owned) > 0 || u.core || u.banned;
     return matchesQuery && (!onlyOwned || hasModels);
   });
 
@@ -911,7 +931,7 @@ function render() {
     card.className = "unit-card";
     card.innerHTML = `
       <div class="unit-info">
-        <div class="unit-name"><button class="core-star${u.core ? " on" : ""}" title="Core list: the list builder includes starred units whenever it can" aria-pressed="${u.core ? "true" : "false"}">${u.core ? "★" : "☆"}</button>${esc(u.name)}${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
+        <div class="unit-name"><button class="core-star${u.core ? " on" : ""}" title="Core list: the list builder includes starred units whenever it can" aria-pressed="${u.core ? "true" : "false"}">${u.core ? "★" : "☆"}</button><button class="ban-btn${u.banned ? " on" : ""}" title="Ban: never offered to the AI for this army" aria-pressed="${u.banned ? "true" : "false"}">🚫</button><span class="unit-title">${esc(u.name)}</span>${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
         <div class="unit-meta" title="${esc(u.points)}&#10;${esc(u.keywords || "")}">
           <span class="unit-pts">${esc(shortPoints(u.points))}</span>
           <span class="unit-kw">${esc(u.keywords || "")}</span>
@@ -959,13 +979,29 @@ function render() {
     });
 
     const star = card.querySelector(".core-star");
-    star.addEventListener("click", () => {
-      u.core = !u.core;
-      star.classList.toggle("on", u.core);
+    const banBtn = card.querySelector(".ban-btn");
+    // ★ and 🚫 exclude each other: wanting a unit and never wanting it.
+    const showMarks = () => {
+      star.classList.toggle("on", !!u.core);
       star.textContent = u.core ? "★" : "☆";
       star.setAttribute("aria-pressed", u.core ? "true" : "false");
+      banBtn.classList.toggle("on", !!u.banned);
+      banBtn.setAttribute("aria-pressed", u.banned ? "true" : "false");
+      card.classList.toggle("banned", !!u.banned);
+    };
+    star.addEventListener("click", () => {
+      u.core = !u.core;
+      if (u.core) u.banned = false;
+      showMarks();
       saveUnit(u);
     });
+    banBtn.addEventListener("click", () => {
+      u.banned = !u.banned;
+      if (u.banned) u.core = false;
+      showMarks();
+      saveUnit(u);
+    });
+    card.classList.toggle("banned", !!u.banned);
 
     card.querySelectorAll("button[data-field]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -1282,7 +1318,7 @@ function renderPicker() {
     .sort((a, b) => (owned(b) > 0) - (owned(a) > 0) || a.name.localeCompare(b.name));
   document.getElementById("picker-list").innerHTML = rows.length ? rows.map(u => `
     <button class="picker-row" data-add="${esc(u.unit_id)}">
-      <span class="picker-name">${u.core ? "★ " : ""}${esc(u.name)}</span>
+      <span class="picker-name">${u.core ? "★ " : ""}${u.banned ? "🚫 " : ""}${esc(u.name)}</span>
       <span class="picker-meta">${esc(shortPoints(u.points))}${pickerStock(u) ? " · " + esc(pickerStock(u)) : ""}</span>
     </button>`).join("") : `<p class="data-note">No units match.</p>`;
 }
@@ -2085,7 +2121,8 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
         points_limit: parseInt(document.getElementById("points-limit").value, 10),
         inventory_mode: document.getElementById("inventory-mode").value,
         detachments: chosenDetachments,
-        force_disposition: chosenDisposition
+        force_disposition: chosenDisposition,
+        use_player_rules: document.getElementById("use-player-rules").checked
       })
     });
 

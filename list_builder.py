@@ -15,7 +15,7 @@ from factions import allows_unit, dataset, label, rules_faction, unit_faction
 from wargear import options_line
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
-from inventory import describe_builds, load_inventory, models_for_loadout, unit_builds
+from inventory import describe_builds, get_notebook, load_inventory, models_for_loadout, unit_builds
 from meta import get_faction_meta
 
 MAX_ATTEMPTS = 4
@@ -527,6 +527,7 @@ def _build_prompts(
     meta: dict,
     core_names: list[str] = (),
     fixed_detachments: bool = False,
+    player_rules: str = "",
 ) -> tuple[str, str]:
     battle_size = battle_size_for(points_limit)
     if fixed_detachments:
@@ -547,6 +548,13 @@ def _build_prompts(
         for e in enh_by_det.get(d["id"], []):
             restr = f" [only: {e['restrictions']}]" if e["restrictions"] else ""
             det_lines.append(f"    * Enhancement: {e['name']} ({e['points']} pts){restr}")
+
+    rules_block = ""
+    if player_rules.strip():
+        rules_block = (
+            "\nPLAYER'S RULES FOR THIS ARMY (always follow them; they outrank the meta briefing):\n"
+            + player_rules.strip() + "\n"
+        )
 
     core_block = ""
     if core_names:
@@ -580,7 +588,7 @@ def _build_prompts(
     system_prompt = f"""You are an expert Warhammer 40,000 (11th Edition) competitive tournament list builder.
 Build an optimized army list for '{faction_id}' to defeat '{opponent_faction}'.
 Battle size: {battle_size}. Points limit: {points_limit} pts (aim for {int(points_limit * 0.96)}-{points_limit} pts).
-{core_block}{meta_block}
+{rules_block}{core_block}{meta_block}
 {detachment_header}
 {chr(10).join(det_lines) or '- (none available)'}
 
@@ -696,7 +704,10 @@ class ArmyContext:
             avail = available_models(models, inventory_mode)
             min_squad = opts[0]["models_min"]
 
-            is_core = bool(inv_entry.get("core"))
+            # Banned units (🚫 in the inventory) are never offered to the AI.
+            if not all_units and inv_entry.get("banned"):
+                continue
+            is_core = bool(inv_entry.get("core")) and not inv_entry.get("banned")
             if not all_units and inventory_mode != "shopping" and avail < min_squad:
                 if is_core:
                     core_unavailable.append(u["name"])
@@ -867,6 +878,7 @@ async def generate_army_list(
     progress=None,
     detachment_choice: list[str] | None = None,
     disposition_choice: str | None = None,
+    use_player_rules: bool = True,
 ) -> dict:
     """Build a list. `progress`, if given, is called with small dicts describing
     each step ({"step": "writing", "attempt": 2, "chars": 1840, ...}) so a UI can
@@ -891,6 +903,7 @@ async def generate_army_list(
         prompt_candidates, prompt_detachments, prompt_enhancements, meta,
         core_names=[f"{unit_lookup[c]['name']} ({c})" for c in core_ids],
         fixed_detachments=bool(chosen_names),
+        player_rules=get_notebook(faction_id).get("ai_rules", "") if use_player_rules else "",
     )
     base_messages = [
         {"role": "system", "content": system_prompt},
@@ -1077,6 +1090,7 @@ async def explain_army_list(
     meta = get_faction_meta(faction_id)
     meta_lines = [f"Proven detachments: {'; '.join(meta.get('preferred_detachments', []))}"] if meta.get("preferred_detachments") else []
     meta_lines += meta.get("core_combos", [])
+    player_rules = get_notebook(faction_id).get("ai_rules", "").strip()
     system = (
         "You are an experienced Warhammer 40,000 (11th Edition) tournament player reviewing an army list. "
         "Be concrete and honest: explain what each unit does in THIS list against the opponent, "
@@ -1085,6 +1099,7 @@ async def explain_army_list(
     user = (
         f"Faction: {label(faction_id)}. Opponent: {label(opponent_faction)}.\n"
         + ("Meta briefing:\n- " + "\n- ".join(meta_lines) + "\n" if meta_lines else "")
+        + (f"The player's own rules for this army (judge the list by them too):\n{player_rules}\n" if player_rules else "")
         + f"\nLIST:\n{_roster_text(roster)}\n\n"
         "Respond ONLY with JSON:\n"
         '{"detachment": "one sentence on why these detachments fit (or not)",\n'
