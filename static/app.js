@@ -1593,13 +1593,18 @@ function renderPicker() {
   const owned = u => u.battle_ready + u.built + u.owned;
   const rows = pickerUnits
     .filter(u => (!q || u.name.toLowerCase().includes(q) || (u.keywords || "").toLowerCase().includes(q))
-      && (!onlyOwned || owned(u) > 0))
-    .sort((a, b) => (owned(b) > 0) - (owned(a) > 0) || a.name.localeCompare(b.name));
-  document.getElementById("picker-list").innerHTML = rows.length ? rows.map(u => `
+      && (!onlyOwned || owned(u) > 0));
+  // In the GW app's order: characters, battleline, ... ; alphabetical within a section.
+  const row = u => `
     <button class="picker-row" data-add="${esc(u.unit_id)}">
       <span class="picker-name">${u.core ? "★ " : ""}${u.banned ? "🚫 " : ""}${esc(u.name)}</span>
       <span class="picker-meta">${esc(shortPoints(u.points))}${pickerStock(u) ? " · " + esc(pickerStock(u)) : ""}</span>
-    </button>`).join("") : `<p class="data-note">No units match.</p>`;
+    </button>`;
+  const html = APP_SECTIONS.map(section => {
+    const items = rows.filter(u => sectionOf(u.keywords) === section).sort((a, b) => byAppName(a.name, b.name));
+    return items.length ? `<h3 class="roster-section">${APP_SECTION_TITLES[section]} <small>${items.length}</small></h3>${items.map(row).join("")}` : "";
+  }).join("");
+  document.getElementById("picker-list").innerHTML = html || `<p class="data-note">No units match.</p>`;
 }
 
 function addUnit(unitId) {
