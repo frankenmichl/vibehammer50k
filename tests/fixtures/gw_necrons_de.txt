@@ -1,0 +1,96 @@
+My Necrons (2.380 Punkte)
+
+Necrons
+Awakened Dynasty (3 Kontingentspunkte)
+Einsatzverband (2.000 Punkte)
+
+FEHLER
+  • Du musst ein CHARAKTERMODELL deiner Armee wählen, das dein KRIEGSHERR ist.
+  • Du hast mehr Punkte ausgegeben (2.380), als deine Schlachtgröße erlaubt (2.000).
+  • Geomancer muss einer Leibwächter-Einheit angeschlossen sein.
+  • Du hast keine Truppenaufstellung gewählt. Bearbeite die Armeeliste, um eine auszuwählen.
+
+CHARAKTERMODELLE
+
+C’tan Shard of the Nightbringer (360 Punkte)
+  • 1x Gaze of death
+  • 1x Scythe of the Nightbringer
+
+C’tan Shard of the Void Dragon (345 Punkte)
+  • 1x Canoptek tail blades
+  • 1x Spear of the Void Dragon
+  • 1x Voltaic storm
+
+Geomancer (75 Punkte)
+  • 1x Tremorglaive
+
+Hexmark Destroyer (75 Punkte)
+  • 1x Close combat weapon
+  • 1x Enmitic disintegrator pistols
+
+Imotekh the Stormlord (100 Punkte)
+  • 1x Gauntlet of Fire
+  • 1x Staff of the Destroyer
+
+Overlord with Translocation Shroud (90 Punkte)
+  • 1x Overlord’s blade
+  • 1x Resurrection Orb
+
+LINIENTRUPPEN
+
+Immortals (130 Punkte)
+  • 10x Immortal
+     ◦ 10x Close combat weapon
+     ◦ 10x Gauss blaster
+
+Necron Warriors (190 Punkte)
+  • 20x Necron Warrior
+     ◦ 20x Close combat weapon
+     ◦ 20x Gauss flayer
+
+Necron Warriors (190 Punkte)
+  • 20x Necron Warrior
+     ◦ 20x Close combat weapon
+     ◦ 20x Gauss reaper
+
+WEITERE DATENBLÄTTER
+
+Canoptek Scarab Swarms (80 Punkte)
+  • 6x Canoptek Scarab Swarm
+     ◦ 6x Feeder mandibles
+
+Canoptek Scarab Swarms (80 Punkte)
+  • 6x Canoptek Scarab Swarm
+     ◦ 6x Feeder mandibles
+
+Canoptek Wraiths (95 Punkte)
+  • 3x Canoptek Wraith
+     ◦ 3x Particle caster
+     ◦ 3x Vicious claws
+
+Doomsday Ark (200 Punkte)
+  • 1x Armoured bulk
+  • 1x Doomsday cannon
+  • 2x Gauss flayer array
+
+Lokhust Destroyers (80 Punkte)
+  • 3x Lokhust Destroyer
+     ◦ 3x Close combat weapon
+     ◦ 3x Gauss cannon
+
+Lokhust Heavy Destroyers (50 Punkte)
+  • 1x Close combat weapon
+  • 1x Gauss destructor
+
+Skorpekh Destroyers (170 Punkte)
+  • 6x Skorpekh Destroyer
+     ◦ 1x Plasmacyte
+     ◦ 6x Skorpekh hyperphase weapons
+
+Tomb Blades (70 Punkte)
+  • 3x Tomb Blade
+     ◦ 3x Close combat weapon
+     ◦ 2x Particle beamer
+     ◦ 1x Twin tesla carbine
+
+Exportiert mit App-Version v2.8.1 (1), Datenversion: v995

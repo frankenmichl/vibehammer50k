@@ -47,3 +47,34 @@ def test_chatty_text_is_not_an_error(client):
     assert r.status_code == 200
     assert r.json()["recognized"] is False
     assert client.post("/api/import/list", json={"text": "   "}).json()["recognized"] is False
+
+
+GW_GERMAN = (Path(__file__).parent / "fixtures" / "gw_necrons_de.txt").read_text()
+
+
+def test_german_gw_app_export(client):
+    """A real export from the German GW app (labels in German, names in English)."""
+    data = client.post("/api/import/list", json={"text": GW_GERMAN}).json()
+    assert data["recognized"] and data["format"] == "GW app"
+    assert data["faction_id"] == "necrons" and data["detachments"] == ["Awakened Dynasty"]
+    assert data["battle_size"] == "strike-force" and data["points"] == 2380 and data["points_limit"] == 2000
+    assert len(data["units"]) == 17 and data["unresolved"] == []
+    skorpekh = next(u for u in data["units"] if u["name"] == "Skorpekh Destroyers")
+    assert skorpekh["models"] == 6 and "Plasmacyte" in skorpekh["wargear"]
+
+
+def test_guesses_are_not_shown_as_facts(client):
+    """The export has no Warlord and an unattached Geomancer: wh40kdc guesses both."""
+    data = client.post("/api/import/list", json={"text": GW_GERMAN}).json()
+    assert not any(u["is_warlord"] for u in data["units"]) and data["warlord_given"] is False
+    assert "(no Warlord chosen in the list)" in data["summary"]
+    assert "Geomancer (probably leads Immortals)" in data["summary"]
+    english = client.post("/api/import/list", json={"text": GW_TEXT}).json()
+    assert english["units"][0]["is_warlord"] and "Warboss (Warlord)" in english["summary"]
+
+
+def test_the_apps_own_errors_are_dropped():
+    from list_import import from_german_gw
+    text = from_german_gw(GW_GERMAN)
+    assert "FEHLER" not in text and "KRIEGSHERR" not in text
+    assert "CHARACTERS" in text and "Strike Force (2.000 Points)" in text and "(360 pts)" in text
