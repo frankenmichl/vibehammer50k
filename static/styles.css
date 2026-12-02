@@ -1544,6 +1544,33 @@ button.chip:disabled {
 }
 
 /* --- Generated list as cards ------------------------------------------------- */
+.wg-edit .edit-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.wg-row .wg-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.wg-row .wg-name small {
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.wg-row.chosen .wg-name {
+  color: #fbbf24;
+}
+
+.wg-fixed {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 4px 0;
+}
+
 h3.roster-section {
   font-size: 0.75rem;
   font-weight: 700;

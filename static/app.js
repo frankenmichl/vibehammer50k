@@ -1313,6 +1313,22 @@ const savedListsClick = async e => {
   }
 };
 
+// The GW app's sections, in its order (as factions.section_of on the server).
+const APP_SECTIONS = ["CHARACTERS", "BATTLELINE", "DEDICATED TRANSPORTS", "FORTIFICATIONS", "OTHER DATASHEETS"];
+const APP_SECTION_TITLES = { CHARACTERS: "Characters", BATTLELINE: "Battleline",
+  "DEDICATED TRANSPORTS": "Dedicated Transports", FORTIFICATIONS: "Fortifications", "OTHER DATASHEETS": "Other Datasheets" };
+
+function sectionOf(keywords) {
+  const kws = (keywords || "").toLowerCase().split(",").map(k => k.trim());
+  return kws.includes("character") ? "CHARACTERS" : kws.includes("battleline") ? "BATTLELINE"
+    : kws.includes("dedicated transport") ? "DEDICATED TRANSPORTS"
+    : kws.includes("fortification") ? "FORTIFICATIONS" : "OTHER DATASHEETS";
+}
+
+function byAppName(a, b) {
+  return a.replace("’", "'").localeCompare(b.replace("’", "'"));
+}
+
 // Lists saved before units carried their section: work it out from the keywords.
 async function addSections(result, factionId) {
   if ((result.units || []).every(u => u.section)) return;
@@ -1320,10 +1336,7 @@ async function addSections(result, factionId) {
     const opts = await editorOptions(factionId);
     (result.units || []).forEach(u => {
       if (u.section) return;
-      const kws = ((opts.units[u.unit_id] || {}).keywords || "").toLowerCase().split(",").map(k => k.trim());
-      u.section = kws.includes("character") ? "CHARACTERS" : kws.includes("battleline") ? "BATTLELINE"
-        : kws.includes("dedicated transport") ? "DEDICATED TRANSPORTS"
-        : kws.includes("fortification") ? "FORTIFICATIONS" : "OTHER DATASHEETS";
+      u.section = sectionOf((opts.units[u.unit_id] || {}).keywords);
     });
   } catch {
     // shown unsorted then
@@ -1446,6 +1459,8 @@ function rosterFromResult(r) {
       unit_id: u.unit_id, models: u.models, is_warlord: !!u.is_warlord,
       enhancement: u.enhancement ? u.enhancement.name : null,
       attached_to: u.attached_to || null, loadout: u.loadout || "", role: u.role || "",
+      // wargear chosen in the editor ({id: count}); the rest is filled in by the check
+      wargear: u.wargear && u.wargear.choices ? { ...u.wargear.choices } : null,
     })),
   };
 }
@@ -1477,13 +1492,22 @@ async function startEditing() {
   validateEdit();
 }
 
+// Sizes the stepper offers: the largest size of each points tier (6-10 Immortals cost
+// the same, so 5 -> 10), plus the current size if it lies in between.
+function stepSizes(opt, current) {
+  const tops = (opt.tiers || []).map(t => t.max);
+  const sizes = tops.length ? tops : (opt.sizes || []);
+  return [...new Set([...sizes, current])].filter(n => n != null).sort((a, b) => a - b);
+}
+
 function editCardHtml(u, i) {
   const opt = editState.options.units[u.unit_id] || { name: u.unit_id, sizes: [u.models], leads: [], keywords: "" };
   const isCharacter = /character/i.test(opt.keywords || "");
   const enhs = editState.options.enhancements.filter(e => editState.roster.detachments.includes(e.detachment));
   const leadTargets = [...new Set(editState.roster.units.map(x => x.unit_id))]
     .filter(id => (opt.leads || []).includes(id));
-  const sizeIdx = opt.sizes.indexOf(u.models);
+  const sizes = stepSizes(opt, u.models);
+  const sizeIdx = sizes.indexOf(u.models);
   return `
     <article class="edit-card" data-i="${i}">
       <div class="edit-top">
@@ -1495,7 +1519,7 @@ function editCardHtml(u, i) {
         <span class="edit-label">Models</span>
         <button class="step-btn" data-act="smaller" ${sizeIdx <= 0 ? "disabled" : ""}>−</button>
         <span class="count-val">${esc(u.models)}</span>
-        <button class="step-btn" data-act="bigger" ${sizeIdx < 0 || sizeIdx >= opt.sizes.length - 1 ? "disabled" : ""}>+</button>
+        <button class="step-btn" data-act="bigger" ${sizeIdx < 0 || sizeIdx >= sizes.length - 1 ? "disabled" : ""}>+</button>
         ${opt.warlord_eligible ? `<button class="chip${u.is_warlord ? " active" : ""}" data-act="warlord">👑 Warlord</button>` : ""}
       </div>
       ${isCharacter && enhs.length ? `
@@ -1512,10 +1536,10 @@ function editCardHtml(u, i) {
             ${leadTargets.map(id => `<option value="${esc(id)}" ${u.attached_to === id ? "selected" : ""}>${esc((editState.options.units[id] || {}).name || id)}</option>`).join("")}
           </select>
         </label>` : ""}
-      <label class="edit-field">Wargear
+      <div class="wg-edit" data-wg="${i}"></div>
+      <label class="edit-field wg-free" data-wg-free="${i}">Wargear
         <input type="text" data-act="loadout" value="${esc(u.loadout)}" placeholder="e.g. Gauss cannon">
       </label>
-      ${wargearHtml(opt.wargear)}
     </article>`;
 }
 
@@ -1581,7 +1605,7 @@ function renderPicker() {
 function addUnit(unitId) {
   const opt = editState.options.units[unitId];
   editState.roster.units.push({
-    unit_id: unitId, models: opt.sizes[0], is_warlord: false,
+    unit_id: unitId, models: stepSizes(opt, null)[0] ?? opt.sizes[0], is_warlord: false,
     enhancement: null, attached_to: null, loadout: "", role: "",
   });
   document.getElementById("unit-picker").close();
@@ -1713,6 +1737,80 @@ function rerenderEditCards() {
   validateEdit();
 }
 
+// --- Wargear: steppers for the real choices ------------------------------------------
+// The rules data knows, per squad size, how few and how many of each item a legal
+// loadout carries. Items with a range get a stepper; the check fills in the rest
+// (e.g. 2 Plasmacytes -> the other 4 Skorpekhs keep their standard weapons).
+const wargearBoundsCache = new Map();
+
+async function wargearBounds(unitId, models) {
+  const key = `${editState.factionId}|${unitId}|${models}`;
+  if (!wargearBoundsCache.has(key)) {
+    wargearBoundsCache.set(key, fetch(`/api/wargear/${encodeURIComponent(editState.factionId)}/${encodeURIComponent(unitId)}?models=${models}`)
+      .then(r => r.ok ? r.json() : { items: [], choosable: false })
+      .catch(() => ({ items: [], choosable: false })));
+  }
+  return wargearBoundsCache.get(key);
+}
+
+function shownWargearCount(i, item) {
+  const u = editState.roster.units[i];
+  if (u.wargear && item.id in u.wargear) return u.wargear[item.id];
+  const r = editState.result && (editState.result.units || [])[i];
+  if (r && r.unit_id === u.unit_id && r.wargear && r.wargear.counts) return r.wargear.counts[item.id] || 0;
+  return item.base;
+}
+
+async function fillWargear() {
+  if (!editState) return;
+  await Promise.all(editState.roster.units.map(async (u, i) => {
+    const el = document.querySelector(`[data-wg="${i}"]`);
+    if (!el) return;
+    const b = await wargearBounds(u.unit_id, u.models);
+    if (!editState || editState.roster.units[i] !== u) return;
+    const free = document.querySelector(`[data-wg-free="${i}"]`);
+    if (!b.items.length) { el.innerHTML = ""; return; }   // no data: free text only
+    if (free) free.hidden = true;
+    // Whole-unit switches replace the steppers of their items.
+    const switched = new Set((b.uniform || []).flatMap(g => g.options.flatMap(o => Object.keys(o.set))));
+    const choosable = b.items.filter(it => it.min !== it.max && !switched.has(it.id));
+    const count = id => { const it = b.items.find(x => x.id === id); return it ? shownWargearCount(i, it) : 0; };
+    const isOn = o => Object.entries(o.set).every(([id, n]) => (n > 0) === (count(id) > 0));
+    const fixed = b.items.filter(it => it.min === it.max);
+    el.innerHTML = `
+      <div class="edit-label">Wargear${u.wargear ? ` <button class="copy-btn wg-reset" data-act="wg-reset" title="Back to the standard loadout">↺ standard</button>` : ""}</div>
+      ${(b.uniform || []).map((g, gi) => `
+        <div class="edit-row wg-switch" title="${esc(g.model || "The unit")}: all models take the same">
+          ${g.options.map((o, oi) => `<button class="chip${isOn(o) ? " active" : ""}" data-act="wg-set" data-wg-g="${gi}" data-wg-o="${oi}">${esc(o.label)}</button>`).join("")}
+        </div>`).join("")}
+      ${choosable.map(it => {
+        const n = shownWargearCount(i, it);
+        return `<div class="edit-row wg-row${u.wargear && it.id in u.wargear ? " chosen" : ""}">
+          <span class="wg-name">${esc(it.name)} <small>${it.min}–${it.max}</small></span>
+          <button class="step-btn" data-act="wg-less" data-wg-id="${esc(it.id)}" data-wg-n="${n}" data-wg-min="${it.min}" ${n <= it.min ? "disabled" : ""}>−</button>
+          <span class="count-val">${n}</span>
+          <button class="step-btn" data-act="wg-more" data-wg-id="${esc(it.id)}" data-wg-n="${n}" data-wg-max="${it.max}" ${n >= it.max ? "disabled" : ""}>+</button>
+        </div>`;
+      }).join("")}
+      ${fixed.length ? `<div class="wg-fixed">${fixed.map(it => `${it.min}x ${esc(it.name)}`).join(" · ")}</div>` : ""}`;
+  }));
+}
+
+// After a size change: keep the choices that still fit, drop the rest.
+async function clampWargear(u) {
+  if (!u.wargear) return;
+  const b = await wargearBounds(u.unit_id, u.models);
+  const byId = Object.fromEntries(b.items.map(it => [it.id, it]));
+  const switched = new Set((b.uniform || []).flatMap(g => g.options.flatMap(o => Object.keys(o.set))));
+  for (const [id, n] of Object.entries(u.wargear)) {
+    const it = byId[id];
+    if (!it) delete u.wargear[id];
+    else if (switched.has(id)) u.wargear[id] = n > 0 ? it.max : 0;   // whole-unit choice: all models again
+    else u.wargear[id] = Math.max(it.min, Math.min(it.max, n));
+  }
+  if (!Object.keys(u.wargear).length) u.wargear = null;
+}
+
 function scheduleValidate() {
   clearTimeout(editState.timer);
   editState.timer = setTimeout(validateEdit, 250);
@@ -1741,6 +1839,7 @@ async function validateEdit() {
     document.getElementById("edit-problems").innerHTML =
       (r.errors.length ? `<div class="warn-box"><ul>${r.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>` : "")
       + (r.warnings.length ? `<div class="gap-box"><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "");
+    fillWargear();
     // Points per card (the check keeps the order of the units).
     if ((r.units || []).length === editState.roster.units.length) {
       r.units.forEach((u, i) => {
@@ -1771,8 +1870,26 @@ function editAction(e) {
       return rerenderEditCards();
     }
     if (act === "smaller" || act === "bigger") {
-      const idx = opt.sizes.indexOf(u.models) + (act === "bigger" ? 1 : -1);
-      if (idx >= 0 && idx < opt.sizes.length) u.models = opt.sizes[idx];
+      const sizes = stepSizes(opt, u.models);
+      const idx = sizes.indexOf(u.models) + (act === "bigger" ? 1 : -1);
+      if (idx >= 0 && idx < sizes.length) u.models = sizes[idx];
+      return clampWargear(u).then(rerenderEditCards);
+    }
+    if (act === "wg-more" || act === "wg-less") {
+      const n = Number(el.dataset.wgN) + (act === "wg-more" ? 1 : -1);
+      u.wargear = { ...(u.wargear || {}), [el.dataset.wgId]: n };
+      return rerenderEditCards();
+    }
+    if (act === "wg-set") {
+      const key = `${editState.factionId}|${u.unit_id}|${u.models}`;
+      return wargearBoundsCache.get(key).then(b => {
+        const o = b.uniform[Number(el.dataset.wgG)].options[Number(el.dataset.wgO)];
+        u.wargear = { ...(u.wargear || {}), ...o.set };
+        rerenderEditCards();
+      });
+    }
+    if (act === "wg-reset") {
+      u.wargear = null;
       return rerenderEditCards();
     }
     if (act === "warlord") {
@@ -1890,10 +2007,9 @@ function renderRoster(data, out) {
   // Same order as the GW app: characters (incl. Epic Heroes) first, then battleline,
   // transports, fortifications, other datasheets; alphabetical within a section.
   // Cards keep their index in the list (explanations refer to it).
-  const order = ["CHARACTERS", "BATTLELINE", "DEDICATED TRANSPORTS", "FORTIFICATIONS", "OTHER DATASHEETS"];
-  const titles = { CHARACTERS: "Characters", BATTLELINE: "Battleline", "DEDICATED TRANSPORTS": "Dedicated Transports",
-                   FORTIFICATIONS: "Fortifications", "OTHER DATASHEETS": "Other Datasheets" };
-  const byName = (a, b) => a.u.name.replace("’", "'").localeCompare(b.u.name.replace("’", "'"));
+  const order = APP_SECTIONS;
+  const titles = APP_SECTION_TITLES;
+  const byName = (a, b) => byAppName(a.u.name, b.u.name);
   const indexed = (data.units || []).map((u, i) => ({ u, i, section: u.section || "OTHER DATASHEETS" }));
   const known = indexed.some(x => x.u.section);
   for (const section of known ? order : ["ALL"]) {

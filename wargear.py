@@ -25,7 +25,8 @@ def _pretty(weapon_id: str, names: dict[str, str], unit_id: str) -> str:
         return names[weapon_id]
     from factions import wargear_names
     if weapon_id in wargear_names():
-        return wargear_names()[weapon_id]
+        found = wargear_names()[weapon_id]
+        return found[:1].upper() + found[1:]  # some entries are all lower case ("shadowloom")
     # Ids are often "<weapon>-<unit id>": strip the unit, make it readable.
     base = weapon_id[: -len(unit_id) - 1] if weapon_id.endswith("-" + unit_id) else weapon_id
     return base.replace("-", " ").capitalize()
@@ -102,3 +103,77 @@ def options_line(faction_id: str, unit_id: str) -> str:
     if o["limits"]:
         parts.append("Limits: " + "; ".join(o["limits"]))
     return " | ".join(parts)
+
+
+# --- Choosing wargear (the editor) ------------------------------------------------
+# wh40kdc's loadout model knows, per squad size, how many of each item a legal
+# loadout can carry (bounds), fills explicit choices up to a full legal loadout
+# with the split per model (complete), and explains impossible ones.
+
+def _loadout(faction_id: str, unit_id: str):
+    ds = dataset()
+    view = ds.units.get_in_faction(unit_id, faction_id) or ds.units.get_in_faction(unit_id, unit_faction(faction_id))
+    return ds.loadout_of(view.raw) if view is not None else None
+
+
+def wargear_bounds(faction_id: str, unit_id: str, models: int) -> dict:
+    """{"items": [{id, name, min, max, base}], "choosable": bool} for a squad size."""
+    lo = _loadout(faction_id, unit_id)
+    bounds = (lo.bounds(models) if lo else None) or {}
+    base = (lo.base(models) if lo else None) or {}
+    names = _weapon_names(unit_id)
+    items = [{"id": wid, "name": _pretty(wid, names, unit_id), "min": b["min"], "max": b["max"],
+              "base": base.get(wid, 0)} for wid, b in bounds.items()]
+    items.sort(key=lambda i: (i["min"] == i["max"], i["name"].casefold()))   # choices first
+    # Whole-unit choices ("all Immortals take gauss blasters or all tesla carbines"):
+    # one switch instead of steppers; picking an option sets its items to the most
+    # the unit can carry and the alternatives to 0.
+    uniform = []
+    try:
+        ds = dataset()
+        view = ds.units.get_in_faction(unit_id, faction_id) or ds.units.get_in_faction(unit_id, unit_faction(faction_id))
+        groups = ((ds.unit_composition_of(view.raw) or {}).get("loadout") or {}).get("uniform") or [] if view else []
+    except Exception:
+        groups = []
+    for g in groups:
+        options = []
+        for ch in g.get("choices") or []:
+            ids = [it["id"] for it in ch.get("items") or [] if it["id"] in bounds]
+            if ids:
+                options.append({"label": " + ".join(_pretty(i, names, unit_id) for i in ids),
+                                "set": {i: bounds[i]["max"] for i in ids}})
+        if len(options) > 1:
+            every = {i for o in options for i in o["set"]}
+            for o in options:
+                o["set"] = {i: o["set"].get(i, 0) for i in sorted(every)}
+            uniform.append({"model": g.get("model") or "", "options": options})
+    return {"items": items, "uniform": uniform,
+            "choosable": any(i["min"] != i["max"] for i in items) or bool(uniform)}
+
+
+def complete_wargear(faction_id: str, unit_id: str, models: int, choices: dict) -> tuple[dict | None, list[str]]:
+    """Explicit choices ({"plasmacyte": 2}) -> the full legal loadout, or (None, reasons)."""
+    lo = _loadout(faction_id, unit_id)
+    if lo is None:
+        return None, ["no wargear data for this unit"]
+    names = _weapon_names(unit_id)
+    name = lambda wid: _pretty(wid, names, unit_id)  # noqa: E731
+    done = lo.complete(models, choices)
+    if not done:
+        bounds = lo.bounds(models) or {}
+        reasons = []
+        for wid, n in choices.items():
+            b = bounds.get(wid)
+            if b is None:
+                reasons.append(f"{name(wid)} isn't an option for this unit")
+            elif n > b["max"]:
+                reasons.append(f"at most {b['max']} × {name(wid)} with {models} models")
+            elif n < b["min"]:
+                reasons.append(f"at least {b['min']} × {name(wid)} with {models} models")
+        return None, reasons or ["this combination isn't possible"]
+    counts = {wid: n for wid, n in done["counts"].items() if n}
+    groups = [{"model": g["model_name"], "count": g["count"],
+               "weapons": [{"id": w["id"], "name": name(w["id"]), "count": w["count"]} for w in g["weapons"]]}
+              for g in done.get("groups") or []]
+    summary = ", ".join(f"{n}x {name(wid)}" for wid, n in sorted(counts.items(), key=lambda kv: name(kv[0]).casefold()))
+    return {"choices": choices, "counts": counts, "groups": groups, "summary": summary}, []

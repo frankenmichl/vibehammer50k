@@ -27,7 +27,7 @@ from factions import (allows_unit, base_of, chapters_of, custom_factions, group_
 from list_builder import ArmyContext, explain_army_list, generate_army_list
 from gw_export import gw_export
 from list_import import _languages as gw_language_packs
-from wargear import wargear_options
+from wargear import wargear_bounds, wargear_options
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, load_meta_guides, save_faction_meta
 from list_import import describe_list, from_newrecruit, import_list
@@ -369,6 +369,13 @@ def api_export_gw(req: GwExportRequest):
     if not req.roster.get("units"):
         raise HTTPException(status_code=400, detail="There is no list to export.")
     return gw_export(req.faction_id, req.roster, req.language, req.name)
+
+
+@app.get("/api/wargear/{faction_id}/{unit_id}")
+def api_wargear(faction_id: str, unit_id: str, models: int = 1):
+    """What a unit of this size can carry: per item the fewest and most a legal
+    loadout has (min == max: fixed), for the editor's steppers."""
+    return wargear_bounds(faction_id, unit_id, models)
 
 
 @app.get("/api/export/gw/languages")

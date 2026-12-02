@@ -12,7 +12,7 @@ from database import (
     fetch_units_for_faction,
 )
 from factions import allows_unit, dataset, label, rules_faction, section_of, unit_faction
-from wargear import options_line
+from wargear import complete_wargear, options_line
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, get_notebook, load_inventory, models_for_loadout, unit_builds
@@ -140,7 +140,9 @@ def _rule_violations(
         view = ds.units.get_in_faction(u["unit_id"], faction_id) or \
             ds.units.get_in_faction(u["unit_id"], unit_faction(faction_id))
         counts = {}
-        if view is not None:
+        if u.get("wargear"):
+            counts = dict(u["wargear"]["counts"])   # chosen in the editor
+        elif view is not None:
             base = ds.loadout_of(view.raw).base(u["models"])
             counts = dict(base) if base else {}
         spec_units.append({
@@ -297,6 +299,18 @@ def validate_and_price_roster(
         warlords += is_warlord
         loadout = str(entry.get("loadout") or "").strip()
 
+        # Wargear chosen in the editor: complete it to a legal loadout (the free
+        # text from the model stays as it is, unchecked).
+        wargear = None
+        choices = entry.get("wargear")
+        if isinstance(choices, dict) and choices:
+            clean = {str(k): n for k, v in choices.items() if (n := _as_int(v)) is not None and n >= 0}
+            wargear, reasons = complete_wargear(faction_id, u_id, requested_models, clean)
+            if wargear is None:
+                errors.append(f"'{name}': this wargear isn't possible ({'; '.join(reasons)}).")
+            else:
+                loadout = wargear["summary"]
+
         # Enhancement on this unit
         enhancement = None
         enh_name = str(entry.get("enhancement") or "").strip()
@@ -341,6 +355,7 @@ def validate_and_price_roster(
             "points": pts,
             "is_warlord": is_warlord,
             "loadout": loadout,
+            "wargear": wargear,
             "role": str(entry.get("role") or ""),
             "enhancement": (
                 {"id": enhancement["id"], "name": enhancement["name"], "points": enhancement["points"],

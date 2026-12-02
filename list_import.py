@@ -170,6 +170,9 @@ def import_list(text: str) -> dict:
             "leads": (lead.get("bodyguard_ref") or {}).get("raw_name"),
             "leads_guessed": bool(lead.get("provisional")),
             "wargear": [w["ref"]["raw_name"] for w in u.get("wargear") or []],
+            # Counts per wargear id, usable as the editor's wargear choices.
+            "wargear_counts": {w["ref"]["id"]: w.get("count", 1) for w in u.get("wargear") or []
+                               if w["ref"].get("resolved") and w["ref"].get("id")},
         })
     points = roster.get("points") or {}
     return {

@@ -87,8 +87,35 @@ def _unit_info(faction_id: str, unit_ids: set[str]) -> dict[str, dict]:
     return info
 
 
+def _chosen_lines(unit: dict) -> list[str]:
+    """Wargear chosen in the editor, summed per model type as the app shows it:
+    "• 6x Skorpekh Destroyer / ◦ 2x Plasmacyte / ◦ 6x Skorpekh hyperphase weapons"."""
+    per_model: dict[str, dict] = {}
+    for g in unit["wargear"]["groups"]:
+        m = per_model.setdefault(g["model"], {"count": 0, "weapons": {}})
+        m["count"] += g["count"]
+        for w in g["weapons"]:
+            m["weapons"][w["name"]] = m["weapons"].get(w["name"], 0) + w["count"] * g["count"]
+    if unit["models"] <= 1:
+        weapons = next(iter(per_model.values()), {"weapons": {}})["weapons"]
+        return [f"• {n}x {w}" for w, n in sorted(weapons.items(), key=lambda kv: _sort_key(kv[0]))]
+    lines = []
+    for model, m in per_model.items():
+        lines.append(f"• {m['count']}x {model}")
+        lines += [f"   ◦ {n}x {w}" for w, n in sorted(m["weapons"].items(), key=lambda kv: _sort_key(kv[0]))]
+    return lines
+
+
 def _model_lines(unit: dict, info: dict) -> list[str]:
     """The bullets under a unit: model types with their wargear."""
+    chosen = unit.get("wargear") or {}
+    if chosen.get("groups"):
+        return _chosen_lines(unit)
+    if chosen.get("counts") and unit["models"] <= 1:   # single models come without groups
+        names = {**wargear_names(), **info["weapons"]}
+        pretty = {wid: names.get(wid, wid) for wid in chosen["counts"]}
+        return [f"• {n}x {pretty[wid]}" for wid, n in sorted(chosen["counts"].items(),
+                                                            key=lambda kv: _sort_key(pretty[kv[0]]))]
     loadout = [w.strip() for w in re.split(r",|\s\+\s|\band\b", unit.get("loadout") or "") if w.strip()]
     models = info["models"]
     count = unit["models"]
