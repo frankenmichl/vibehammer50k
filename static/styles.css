@@ -521,3 +521,94 @@ details.meta-drawer summary {
 #progress-log:empty {
   display: none;
 }
+
+/* --- Touch devices: iPad, phones --------------------------------------------
+   Desktop layout stays as it is; on touch screens everything gets finger-sized
+   (Apple recommends 44 pt), and the tabs move to a bar at the bottom. */
+button, select, input, textarea, summary, label {
+  touch-action: manipulation;  /* no double-tap zoom on fast + taps */
+}
+
+body {
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+           max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+
+@media (pointer: coarse) {
+  /* iOS zooms into any field with a font smaller than 16px */
+  select, input[type="text"], input[type="number"], textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  button.step-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 1.35rem;
+    border-radius: 10px;
+  }
+
+  button.step-btn:active {
+    background: var(--accent);
+    transform: scale(0.94);
+  }
+
+  .count-val {
+    min-width: 36px;
+    font-size: 1.2rem;
+  }
+
+  .counter-group {
+    padding: 8px 12px;
+  }
+
+  .copy-btn, .toggle-owned, .primary-btn {
+    min-height: 44px;
+  }
+
+  .core-star {
+    font-size: 1.7rem;
+    padding: 8px 12px 8px 0;
+  }
+
+  /* Tab bar at the bottom, within thumb reach */
+  .tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px max(12px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));
+    background: rgba(15, 17, 21, 0.92);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+  }
+
+  .tab-btn {
+    flex: 1;
+    max-width: 320px;
+    min-height: 50px;
+    font-size: 1rem;
+  }
+
+  body {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  /* "Generate" stays in reach while scrolling the long form */
+  #generate-btn {
+    position: sticky;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    z-index: 10;
+    box-shadow: 0 -10px 24px var(--bg);
+  }
+}
+
+@media (max-width: 600px) {
+  .stats-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

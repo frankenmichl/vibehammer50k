@@ -714,6 +714,10 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "⏳ Analyzing matchup & building roster...";
   out.innerHTML = `<div style="text-align:center; padding:50px; color:var(--muted);">Evaluating 11th-edition meta synergies, wargear & enhancements...</div>`;
+  // Stacked layout (iPad portrait, phones): jump to where the progress shows up.
+  if (window.matchMedia("(max-width: 850px)").matches) {
+    out.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   try {
     lastGenerateParams = {
