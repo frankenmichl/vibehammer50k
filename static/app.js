@@ -380,13 +380,17 @@ async function loadUnits(factionId) {
 // --- A small, safe Markdown renderer for the notebook ------------------------
 // Everything is HTML-escaped first, then a subset of Markdown is applied:
 // # headings, **bold**, *italic*, `code`, [links](https://...), - lists,
-// 1. numbered lists, - [ ] / - [x] checkboxes, > quotes, --- rules.
+// 1. numbered lists, - [ ] / - [x] checkboxes, > quotes, --- rules,
+// and #rrggbb / #rgb colour codes with a swatch.
 function mdInline(text) {
   return esc(text)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    // Colour codes get a swatch: "#8b0000" -> [■] #8b0000 (not inside words, URLs or entities)
+    .replace(/(^|[^\w&\/])#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])/g,
+      '$1<span class="swatch" style="background:#$2"></span>#$2');
 }
 
 function renderMarkdown(src) {

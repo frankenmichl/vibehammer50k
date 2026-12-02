@@ -615,6 +615,16 @@ details.notebook > summary small {
 .md-view hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
 .md-view a { color: #93c5fd; }
 
+.swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: -0.1em;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
 @media (max-width: 700px) {
   .notebook-grid {
     grid-template-columns: 1fr;
