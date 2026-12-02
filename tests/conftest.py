@@ -8,6 +8,7 @@ import config
 import database
 import inventory
 import meta
+import saved_lists
 from build_db import build_sqlite_from_40kdc
 
 
@@ -29,7 +30,8 @@ def data_files(tmp_path, monkeypatch):
     shutil.copy(config.META_PATH, meta_path)
     monkeypatch.setattr(inventory, "INVENTORY_PATH", inv_path)
     monkeypatch.setattr(meta, "META_PATH", meta_path)
-    return {"inventory": inv_path, "meta": meta_path}
+    monkeypatch.setattr(saved_lists, "LISTS_PATH", tmp_path / "lists.json")
+    return {"inventory": inv_path, "meta": meta_path, "lists": tmp_path / "lists.json"}
 
 
 @pytest.fixture

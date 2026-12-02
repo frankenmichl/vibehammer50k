@@ -527,6 +527,85 @@ details.form-section[open] > summary {
   margin-bottom: 4px;
 }
 
+/* --- Opponent's list import -------------------------------------------------- */
+.list-import-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.form-group label.file-link {
+  display: inline;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #93c5fd;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* --- Saved lists -------------------------------------------------------------- */
+.saved-lists-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.saved-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.saved-bar small {
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.saved-lists {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.saved-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 4px;
+  background: var(--row);
+  border-bottom: 1px solid var(--line);
+}
+
+.saved-item:nth-child(even) { background: var(--row-alt); }
+.saved-item:last-child { border-bottom: none; }
+
+button.saved-open {
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text);
+  padding: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 0;
+}
+
+.saved-title {
+  display: block;
+  font-weight: 600;
+}
+
+.saved-meta {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
 /* --- Data tab ----------------------------------------------------------------- */
 .data-section {
   max-width: 760px;

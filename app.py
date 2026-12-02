@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import backup
+import saved_lists
 from config import (DB_PATH, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_URL,
                     LOCK_LLM_URLS, STATIC_DIR)
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
@@ -24,7 +25,7 @@ from factions import (allows_unit, base_of, chapters_of, custom_factions, group_
 from list_builder import explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, load_meta_guides, save_faction_meta
-from newrecruit import describe_list, from_newrecruit
+from list_import import describe_list, from_newrecruit, import_list
 
 app = FastAPI(title="Vibehammer 50.000")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -151,6 +152,7 @@ def api_delete_custom_faction(faction_id: str):
     if not is_custom(faction_id):
         raise HTTPException(status_code=404, detail="Only your own armies can be deleted.")
     delete_custom_faction(faction_id)
+    saved_lists.delete_lists_of(faction_id)
     return {"status": "deleted"}
 
 
@@ -221,6 +223,42 @@ def api_save_meta(faction_id: str, req: MetaUpdateRequest):
     return {"status": "ok"}
 
 
+# --- Saved lists ---------------------------------------------------------------
+class ListUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=80)
+    pinned: bool | None = None
+    explanation: dict | None = None
+
+
+@app.get("/api/lists")
+def api_lists(faction_id: str | None = None):
+    return saved_lists.list_lists(faction_id)
+
+
+@app.get("/api/lists/{list_id}")
+def api_get_list(list_id: str):
+    entry = saved_lists.get_list(list_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="That list no longer exists.")
+    return entry
+
+
+@app.patch("/api/lists/{list_id}")
+def api_update_list(list_id: str, req: ListUpdate):
+    """Name a list, keep it (★, never pruned), or store its explanation."""
+    entry = saved_lists.update_list(list_id, req.model_dump(exclude_unset=True))
+    if entry is None:
+        raise HTTPException(status_code=404, detail="That list no longer exists.")
+    return saved_lists._summary(entry)
+
+
+@app.delete("/api/lists/{list_id}")
+def api_delete_list(list_id: str):
+    if not saved_lists.delete_list(list_id):
+        raise HTTPException(status_code=404, detail="That list no longer exists.")
+    return {"status": "deleted"}
+
+
 # --- Backups -------------------------------------------------------------------
 @app.get("/api/backup")
 def api_backup():
@@ -244,7 +282,8 @@ async def api_restore(request: Request):
 
 @app.get("/api/backups")
 def api_backups():
-    return {"current": backup.summarize(load_inventory()), "snapshots": backup.list_snapshots(),
+    current = {**backup.summarize(load_inventory()), "lists": len(saved_lists.list_lists())}
+    return {"current": current, "snapshots": backup.list_snapshots(),
             "kept": backup.SNAPSHOTS_KEPT}
 
 
@@ -348,9 +387,16 @@ async def api_ollama_models(ollama_url: str = DEFAULT_OLLAMA_URL):
     return await api_llm_models("ollama", ollama_url)
 
 
+def keep_list(req: "GenerateRequest", result: dict) -> dict:
+    """Save a generated list so it isn't lost; the result carries its id."""
+    params = req.model_dump(exclude={"ollama_url"})  # where the AI runs is not worth keeping
+    result["saved_id"] = saved_lists.save_list(params, result)
+    return result
+
+
 @app.post("/api/generate")
 async def api_generate(req: GenerateRequest):
-    return await generate_army_list(
+    return keep_list(req, await generate_army_list(
         provider=req.provider,
         llm_url=llm_url(req.provider, req.ollama_url),
         model=req.model,
@@ -362,7 +408,7 @@ async def api_generate(req: GenerateRequest):
         detachment_choice=req.detachments,
         disposition_choice=req.force_disposition,
         think=req.think,
-    )
+    ))
 
 
 @app.post("/api/generate/stream")
@@ -381,7 +427,7 @@ async def api_generate_stream(req: GenerateRequest):
                 inventory_mode=req.inventory_mode, think=req.think, progress=queue.put_nowait,
                 detachment_choice=req.detachments, disposition_choice=req.force_disposition,
             )
-            queue.put_nowait({"step": "result", "result": result})
+            queue.put_nowait({"step": "result", "result": keep_list(req, result)})
         except HTTPException as e:
             queue.put_nowait({"step": "error", "status": e.status_code, "detail": e.detail})
         except DatabaseMissingError as e:
@@ -456,6 +502,16 @@ async def api_explain(req: ExplainRequest):
 
 class ImportRequest(BaseModel):
     text: str
+
+
+@app.post("/api/import/list")
+def api_import_list(req: ImportRequest):
+    """An opponent's list as pasted text or file content, in any format wh40kdc
+    knows. Unknown text is no error: the UI passes it to the model as notes."""
+    parsed = import_list(req.text)
+    if parsed["recognized"]:
+        parsed["summary"] = describe_list(parsed)
+    return parsed
 
 
 @app.post("/api/import/newrecruit")

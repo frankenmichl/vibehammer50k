@@ -38,6 +38,7 @@ function describeData(d) {
   const parts = [`${d.models} models in ${d.armies} ${d.armies === 1 ? "army" : "armies"}`];
   if (d.own_armies) parts.push(`${d.own_armies} own ${d.own_armies === 1 ? "army" : "armies"}`);
   if (d.notebooks) parts.push(`${d.notebooks} ${d.notebooks === 1 ? "notebook" : "notebooks"}`);
+  if (d.lists) parts.push(`${d.lists} saved ${d.lists === 1 ? "list" : "lists"}`);
   return parts.join(", ");
 }
 
@@ -50,7 +51,7 @@ async function loadDataTab() {
     list.innerHTML = data.snapshots.length ? data.snapshots.map(s => `
       <div class="snapshot">
         <div>
-          <strong>${s.kind === "meta" ? "📘 Meta briefing" : "📦 Collection"}</strong>
+          <strong>${{ meta: "📘 Meta briefing", lists: "📜 Saved lists" }[s.kind] || "📦 Collection"}</strong>
           <small>${esc(new Date(s.modified).toLocaleString())}${s.before_restore ? " · before a restore" : ""}</small>
         </div>
         <div class="snapshot-actions">
@@ -995,6 +996,170 @@ const STOCK_BADGES = {
 
 let lastGenerateParams = null;
 
+// --- Showing a list (just generated, or opened from the saved lists) ---------
+// The faction it belongs to is in lastGenerateParams (for datasheets, Explain).
+let currentSaved = null;  // {id, name, pinned, created} of the shown list, if kept
+
+function savedListBar() {
+  if (!currentSaved) return "";
+  const when = new Date(currentSaved.created).toLocaleString();
+  return `
+    <div class="saved-bar">
+      <button class="chip" id="back-to-lists-btn" title="All saved lists of this army">📜 All</button>
+      <button class="chip${currentSaved.pinned ? " active" : ""}" id="keep-list-btn"
+        title="Kept lists are never removed from the history">${currentSaved.pinned ? "★ Kept" : "☆ Keep"}</button>
+      <button class="chip" id="rename-list-btn" title="Give this list a name">✏️ ${esc(currentSaved.name || "Name it")}</button>
+      <small>Saved ${esc(when)}</small>
+    </div>`;
+}
+
+// The saved lists of the army chosen in the builder, newest first (kept ones on top).
+async function showSavedLists() {
+  const out = document.getElementById("roster-output");
+  const factionId = document.getElementById("builder-faction").value;
+  const factionName = (allFactions.find(f => f.id === factionId) || {}).name || factionId;
+  let lists = [];
+  try {
+    lists = await (await fetch("/api/lists?faction_id=" + encodeURIComponent(factionId))).json();
+  } catch (err) {
+    out.innerHTML = `<div class="warn-box">Could not load the saved lists: ${esc(err.message)}</div>`;
+    return;
+  }
+  const nameOf = id => (allFactions.find(f => f.id === id) || {}).name || id || "?";
+  out.innerHTML = `
+    <div class="roster-header"><h2 style="margin:0; font-size:1.2rem;">📜 Saved lists: ${esc(factionName)}</h2></div>
+    ${lists.length ? `<div class="saved-lists">${lists.map(l => `
+      <div class="saved-item" data-list="${esc(l.id)}">
+        <button class="saved-open" data-open="${esc(l.id)}">
+          <span class="saved-title">${l.pinned ? "★ " : ""}${esc(l.name || `vs ${nameOf(l.opponent_faction)}`)}</span>
+          <span class="saved-meta">${esc(new Date(l.created).toLocaleString())} · ${esc(l.points)} / ${esc(l.points_limit)} pts
+            ${l.valid ? "✓" : "⚠ not legal"} · ${esc((l.detachments || []).join(" + "))}${l.explained ? " · 🧠" : ""}</span>
+        </button>
+        <button class="copy-btn" data-delete="${esc(l.id)}" title="Delete this list">✕</button>
+      </div>`).join("")}</div>`
+      : `<p class="data-note">No saved lists for ${esc(factionName)} yet. Every list you generate is kept here
+          (the newest 50 per army; ★ kept ones stay forever).</p>`}`;
+}
+
+async function openSavedList(id) {
+  const out = document.getElementById("roster-output");
+  const res = await fetch("/api/lists/" + encodeURIComponent(id));
+  const entry = await readJson(res);
+  if (!res.ok) {
+    out.innerHTML = `<div class="warn-box">${esc(entry.detail || res.statusText)}</div>`;
+    return;
+  }
+  // Explain with the AI chosen now, but for this list's army and opponent.
+  lastGenerateParams = {
+    provider: currentProvider(), ollama_url: currentLlmUrl(),
+    think: document.getElementById("ollama-think").checked,
+    model: document.getElementById("ollama-model").value,
+    faction_id: entry.faction_id, opponent_faction: entry.opponent_faction,
+  };
+  currentSaved = { id: entry.id, name: entry.name, pinned: entry.pinned, created: entry.created };
+  renderRoster({ ...entry.result, explanation: entry.explanation }, out);
+}
+
+async function updateSavedList(changes) {
+  if (!currentSaved) return;
+  const res = await fetch(`/api/lists/${currentSaved.id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes)
+  });
+  if (!res.ok) return;
+  const s = await res.json();
+  Object.assign(currentSaved, { name: s.name, pinned: s.pinned });
+  const bar = document.querySelector(".saved-bar");
+  if (bar) bar.outerHTML = savedListBar();
+}
+
+document.getElementById("saved-lists-btn").addEventListener("click", showSavedLists);
+
+document.getElementById("roster-output").addEventListener("click", async e => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.id === "back-to-lists-btn") return showSavedLists();
+  if (t.id === "keep-list-btn") return updateSavedList({ pinned: !currentSaved.pinned });
+  if (t.id === "rename-list-btn") {
+    const name = prompt("Name this list:", currentSaved.name || "");
+    if (name !== null) updateSavedList({ name: name.trim() });
+    return;
+  }
+  if (t.dataset.open) return openSavedList(t.dataset.open);
+  if (t.dataset.delete) {
+    if (!confirm("Delete this saved list?")) return;
+    await fetch("/api/lists/" + encodeURIComponent(t.dataset.delete), { method: "DELETE" });
+    showSavedLists();
+  }
+});
+
+function renderRoster(data, out) {
+  lastGeneratedRoster = data;
+  let html = savedListBar() + `
+    <div class="roster-header">
+      <div>
+        <h2 style="margin:0; font-size:1.2rem;">${esc(detachmentLabel(data))}${data.detachment_meta_rank ? ` <span class="badge badge-meta" title="Rank among the faction's proven detachments in the meta briefing">META #${esc(data.detachment_meta_rank)}</span>` : ""}</h2>
+        <div id="explain-detachment" style="font-size:0.85rem; margin-top:4px;"></div>
+        <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">
+          Points: <strong style="color:${data.valid ? "#10b981" : "#f87171"};">${esc(data.total_points)} / ${esc(data.points_limit)}</strong>
+          (${esc(data.battle_size)}${data.force_disposition ? ", " + esc(data.force_disposition) : ""}, attempts: ${esc(data.attempts)})
+        </div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">
+        <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
+        ${(data.units || []).length ? `<button class="copy-btn" id="explain-btn" onclick="explainRoster()" title="Ask the model why this list works and where it is weak (one more model call)">🧠 Explain</button>` : ""}
+      </div>
+    </div>
+  `;
+
+  if (data.errors && data.errors.length > 0) {
+    html += `<div class="warn-box"><strong>This list is NOT legal — the model could not fix these issues:</strong><ul>${data.errors.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
+  }
+  if (data.warnings && data.warnings.length > 0) {
+    html += `<div class="warn-box"><strong>Warnings:</strong><ul>${data.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
+  }
+
+  if (data.autofill && data.autofill.length > 0) {
+    html += `<div class="gap-box"><strong>🧮 Points topped up by the app</strong> (the model's list was legal but short; units marked AUTO were added from the faction's most-taken units):<ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">${data.autofill.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>`;
+  }
+
+  if (data.summary && data.summary.units) {
+    const s = data.summary;
+    const parts = [
+      s.core ? `${s.core} from your core ★` : "",
+      s.meta ? `${s.meta} meta pick${s.meta > 1 ? "s" : ""}` : "",
+      s.auto ? `${s.auto} added by the app` : "",
+      s.other ? `${s.other} chosen by the model for this matchup` : "",
+    ].filter(Boolean);
+    html += `<p class="roster-summary"><strong>${esc(s.units)} units:</strong> ${esc(parts.join(", "))}.</p>`;
+  }
+
+  html += `<div id="explain-box"></div>`;
+
+  if (data.strategy) {
+    html += `<div class="gameplan"><div class="gameplan-title">🗺️ Game plan</div>${esc(data.strategy)}</div>`;
+  }
+
+  html += `<div class="roster-cards">`;
+  (data.units || []).forEach((u, i) => { html += rosterCardHtml(u, i); });
+  html += `</div>`;
+
+  if (data.gaps && data.gaps.length > 0) {
+    html += `<div class="gap-box"><strong>🛠️ Hobby & Shopping Checklist:</strong><ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">`;
+    data.gaps.forEach(g => {
+      const tasks = [];
+      if (g.to_paint > 0) tasks.push(`${g.to_paint}× to paint`);
+      if (g.to_build > 0) tasks.push(`${g.to_build}× to build & paint`);
+      if (g.to_buy > 0) tasks.push(`<strong style="color:#f87171;">${g.to_buy}× to buy</strong>`);
+      html += `<li><strong>${esc(g.name)}</strong> (need ${esc(g.needed)}, ready ${esc(g.battle_ready)}): ${tasks.join(", ")}</li>`;
+    });
+    html += `</ul></div>`;
+  }
+
+  out.innerHTML = html;
+  loadDatasheets(lastGenerateParams.faction_id, data.units || []);
+  if (data.explanation) applyExplanation(data.explanation);
+}
+
 // --- List as cards, with compact datasheets ---------------------------------
 // A role icon from the model's free-text role ("Anti-Tank", "Objective holder"...).
 const ROLE_ICONS = [
@@ -1101,38 +1266,60 @@ async function loadDatasheets(factionId, units) {
   }
 }
 
-// --- Opponent's list from a New Recruit JSON export ---------------------------
-document.getElementById("opponent-list-file").addEventListener("change", async e => {
-  const file = e.target.files[0];
+// --- Opponent's list: pasted text (GW app, New Recruit, ...) or a file ------------
+// Recognised lists set the opponent's faction and go into the notes in a tidy
+// form; anything else (a chatty message) goes into the notes as it is, since
+// the model can read that too.
+async function readOpponentList(text) {
   const status = document.getElementById("opponent-list-status");
-  if (!file) return;
+  const notes = document.getElementById("opponent-notes");
+  if (!text.trim()) {
+    status.textContent = "Paste their list first.";
+    return;
+  }
   status.textContent = "Reading…";
   try {
-    const res = await fetch("/api/import/newrecruit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: await file.text() })
+    const res = await fetch("/api/import/list", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text })
     });
     const data = await readJson(res);
     if (!res.ok) {
       status.textContent = "⚠ " + (data.detail || res.statusText);
       return;
     }
-    const opp = document.getElementById("opponent-faction");
-    if (data.faction_id && [...opp.options].some(o => o.value === data.faction_id)) {
-      opp.value = data.faction_id;
-      rememberField("opponent-faction");
+    if (data.recognized) {
+      const opp = document.getElementById("opponent-faction");
+      const known = data.faction_id && [...opp.options].some(o => o.value === data.faction_id);
+      if (known) {
+        opp.value = data.faction_id;
+        rememberField("opponent-faction");
+      }
+      notes.value = `Opponent's list (${data.format}):\n` + data.summary;
+      const factionName = (allFactions.find(f => f.id === data.faction_id) || {}).name || data.faction_id || "unknown faction";
+      status.textContent = `✓ ${data.format} list: ${factionName}, ${data.units.length} units, ${data.points} pts`
+        + (data.unresolved.length ? ` (not recognised: ${data.unresolved.join(", ")})` : "")
+        + (known ? "" : " · pick their faction yourself");
+    } else {
+      notes.value = "Opponent's list (as they sent it):\n" + text.trim();
+      status.textContent = "Not a list format I know, so the text went into the notes as it is; "
+        + "the AI still reads it. Pick their faction yourself.";
     }
-    const notes = document.getElementById("opponent-notes");
-    notes.value = "Opponent's list:\n" + data.summary;
     rememberField("opponent-notes");
-    status.textContent = `✓ ${data.name || "List"}: ${data.faction_id}, ${data.units.length} units, ${data.points} pts`
-      + (data.unresolved.length ? ` (not recognised: ${data.unresolved.join(", ")})` : "");
   } catch (err) {
     status.textContent = "⚠ " + err.message;
-  } finally {
-    e.target.value = "";  // allow loading the same file again
   }
+}
+
+const opponentText = document.getElementById("opponent-list-text");
+document.getElementById("read-list-btn").addEventListener("click", () => readOpponentList(opponentText.value));
+// Pasting is the usual way in: read right away.
+opponentText.addEventListener("paste", () => setTimeout(() => readOpponentList(opponentText.value), 0));
+document.getElementById("opponent-list-file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";  // allow loading the same file again
+  if (!file) return;
+  opponentText.value = await file.text();
+  readOpponentList(opponentText.value);
 });
 
 // --- Easter egg: the Imperium has outlawed Abominable Intelligence ----------
@@ -1254,6 +1441,22 @@ async function readProgressStream(res, out) {
 }
 
 // A second, optional model call: why the finished list works and where it is weak.
+// Show an explanation (fresh from the model, or stored with a saved list).
+function applyExplanation(data) {
+  const box = document.getElementById("explain-box");
+  if (!box) return;
+  document.getElementById("explain-detachment").textContent = data.detachment || "";
+  (data.units || []).forEach(e => {
+    const el = document.querySelector(`.roster-item[data-index="${e.index}"] .unit-why`);
+    if (el) el.textContent = "💬 " + e.why;
+  });
+  const list = (title, items) => items && items.length
+    ? `<strong>${title}</strong><ul style="margin:4px 0 8px; padding-left:20px;">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const body = list("👍 Strengths", data.strengths) + list("👎 Weaknesses", data.weaknesses)
+    + (data.text ? `<p style="white-space:pre-wrap;">${esc(data.text)}</p>` : "");
+  box.innerHTML = body ? `<div class="gap-box" style="font-size:0.9rem;">${body}</div>` : "";
+}
+
 async function explainRoster() {
   if (!lastGeneratedRoster || !lastGenerateParams) return;
   const btn = document.getElementById("explain-btn");
@@ -1272,16 +1475,14 @@ async function explainRoster() {
       box.innerHTML = `<div class="warn-box">Could not explain the list: ${esc(data.detail || res.statusText)}</div>`;
       return;
     }
-    document.getElementById("explain-detachment").textContent = data.detachment || "";
-    (data.units || []).forEach(e => {
-      const el = document.querySelector(`.roster-item[data-index="${e.index}"] .unit-why`);
-      if (el) el.textContent = "💬 " + e.why;
-    });
-    const list = (title, items) => items && items.length
-      ? `<strong>${title}</strong><ul style="margin:4px 0 8px; padding-left:20px;">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-    const body = list("👍 Strengths", data.strengths) + list("👎 Weaknesses", data.weaknesses)
-      + (data.text ? `<p style="white-space:pre-wrap;">${esc(data.text)}</p>` : "");
-    box.innerHTML = body ? `<div class="gap-box" style="font-size:0.9rem;">${body}</div>` : "";
+    applyExplanation(data);
+    lastGeneratedRoster.explanation = data;
+    // Keep the explanation with the saved list, so it needn't be asked again.
+    if (currentSaved) {
+      fetch(`/api/lists/${currentSaved.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ explanation: data })
+      }).catch(() => {});
+    }
   } catch (err) {
     box.innerHTML = `<div class="warn-box">Connection error: ${esc(err.message)}</div>`;
   } finally {
@@ -1429,70 +1630,8 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
     }
     const data = streamed.result;
 
-    lastGeneratedRoster = data;
-    let html = `
-      <div class="roster-header">
-        <div>
-          <h2 style="margin:0; font-size:1.2rem;">${esc(detachmentLabel(data))}${data.detachment_meta_rank ? ` <span class="badge badge-meta" title="Rank among the faction's proven detachments in the meta briefing">META #${esc(data.detachment_meta_rank)}</span>` : ""}</h2>
-          <div id="explain-detachment" style="font-size:0.85rem; margin-top:4px;"></div>
-          <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">
-            Points: <strong style="color:${data.valid ? "#10b981" : "#f87171"};">${esc(data.total_points)} / ${esc(data.points_limit)}</strong>
-            (${esc(data.battle_size)}${data.force_disposition ? ", " + esc(data.force_disposition) : ""}, attempts: ${esc(data.attempts)})
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">
-          <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
-          ${(data.units || []).length ? `<button class="copy-btn" id="explain-btn" onclick="explainRoster()" title="Ask the model why this list works and where it is weak (one more model call)">🧠 Explain</button>` : ""}
-        </div>
-      </div>
-    `;
-
-    if (data.errors && data.errors.length > 0) {
-      html += `<div class="warn-box"><strong>This list is NOT legal — the model could not fix these issues:</strong><ul>${data.errors.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
-    }
-    if (data.warnings && data.warnings.length > 0) {
-      html += `<div class="warn-box"><strong>Warnings:</strong><ul>${data.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
-    }
-
-    if (data.autofill && data.autofill.length > 0) {
-      html += `<div class="gap-box"><strong>🧮 Points topped up by the app</strong> (the model's list was legal but short; units marked AUTO were added from the faction's most-taken units):<ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">${data.autofill.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>`;
-    }
-
-    if (data.summary && data.summary.units) {
-      const s = data.summary;
-      const parts = [
-        s.core ? `${s.core} from your core ★` : "",
-        s.meta ? `${s.meta} meta pick${s.meta > 1 ? "s" : ""}` : "",
-        s.auto ? `${s.auto} added by the app` : "",
-        s.other ? `${s.other} chosen by the model for this matchup` : "",
-      ].filter(Boolean);
-      html += `<p class="roster-summary"><strong>${esc(s.units)} units:</strong> ${esc(parts.join(", "))}.</p>`;
-    }
-
-    html += `<div id="explain-box"></div>`;
-
-    if (data.strategy) {
-      html += `<div class="gameplan"><div class="gameplan-title">🗺️ Game plan</div>${esc(data.strategy)}</div>`;
-    }
-
-    html += `<div class="roster-cards">`;
-    (data.units || []).forEach((u, i) => { html += rosterCardHtml(u, i); });
-    html += `</div>`;
-
-    if (data.gaps && data.gaps.length > 0) {
-      html += `<div class="gap-box"><strong>🛠️ Hobby & Shopping Checklist:</strong><ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">`;
-      data.gaps.forEach(g => {
-        const tasks = [];
-        if (g.to_paint > 0) tasks.push(`${g.to_paint}× to paint`);
-        if (g.to_build > 0) tasks.push(`${g.to_build}× to build & paint`);
-        if (g.to_buy > 0) tasks.push(`<strong style="color:#f87171;">${g.to_buy}× to buy</strong>`);
-        html += `<li><strong>${esc(g.name)}</strong> (need ${esc(g.needed)}, ready ${esc(g.battle_ready)}): ${tasks.join(", ")}</li>`;
-      });
-      html += `</ul></div>`;
-    }
-
-    out.innerHTML = html;
-    loadDatasheets(lastGenerateParams.faction_id, data.units || []);
+    currentSaved = data.saved_id ? { id: data.saved_id, name: "", pinned: false, created: new Date().toISOString() } : null;
+    renderRoster(data, out);
   } catch (err) {
     out.innerHTML = `<div class="warn-box">Connection error: ${esc(err.message)}</div>`;
   } finally {

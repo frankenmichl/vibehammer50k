@@ -1,0 +1,89 @@
+"""Read army lists other people share: pasted text or a file.
+
+wh40kdc detects the format itself: the GW app's text export, New Recruit
+(JSON and its text formats), ListForge, Rosterizer and more. The converters
+carry names, points and structure, never rules text. Text that is no known
+format (a chatty message) is not an error: the caller can hand it to the
+model as it is.
+
+There is no export to New Recruit: its import needs New Recruit's internal ids
+for every unit and option (a roster with names only loads empty or with errors).
+"""
+from factions import dataset
+
+FORMAT_NAMES = {
+    "gw": "GW app", "gw-headerless": "GW app",
+    "newrecruit-json": "New Recruit", "newrecruit-simple": "New Recruit",
+    "newrecruit-wtc-compact": "New Recruit (WTC)", "newrecruit-wtc-full": "New Recruit (WTC)",
+    "listforge": "ListForge", "listforge-text": "ListForge",
+    "rosterizer": "Rosterizer", "roster-json": "roster JSON", "battlescribe": "BattleScribe",
+}
+
+
+def import_list(text: str) -> dict:
+    """Recognise a shared list. Returns {"recognized": False} for unknown text."""
+    from wh40kdc.imports import try_import_roster
+
+    result = try_import_roster(text or "", dataset())
+    if not result.get("ok"):
+        return {"recognized": False, "reason": result.get("reason"), "message": result.get("message")}
+    roster = result["roster"]
+    units = []
+    for u in roster.get("units") or []:
+        ref = u["ref"]
+        enh = u.get("enhancement")
+        lead = u.get("leader_attachment") or {}
+        units.append({
+            "unit_id": ref.get("id") if ref.get("resolved") else None,
+            "name": ref.get("raw_name"),
+            "models": u.get("model_count"),
+            "points": (u.get("points") or 0) + (u.get("enhancement_points") or 0),
+            "is_warlord": bool(u.get("is_warlord")),
+            "enhancement": enh.get("raw_name") if enh else None,
+            "leads": (lead.get("bodyguard_ref") or {}).get("raw_name"),
+            "wargear": [w["ref"]["raw_name"] for w in u.get("wargear") or []],
+        })
+    points = roster.get("points") or {}
+    return {
+        "recognized": True,
+        "format": FORMAT_NAMES.get(result.get("format"), result.get("format")),
+        "name": roster.get("name") or "",
+        "faction_id": roster.get("faction_id"),
+        "detachments": [d["ref"]["raw_name"] for d in roster.get("detachments") or []],
+        "battle_size": roster.get("battle_size"),
+        # What the list itself says, else what its units add up to.
+        "points": points.get("total_reported") or points.get("total_computed"),
+        "points_limit": points.get("declared_limit"),
+        "units": units,
+        "unresolved": [u["name"] for u in units if not u["unit_id"]],
+    }
+
+
+def from_newrecruit(text: str) -> dict:
+    """A New Recruit JSON export (kept for the file upload of earlier versions)."""
+    import json
+
+    try:
+        json.loads(text)
+    except ValueError as e:
+        raise ValueError("That is not a New Recruit JSON export (export the list as \"json\" in New Recruit).") from e
+    parsed = import_list(text)
+    if not parsed["recognized"]:
+        raise ValueError(parsed.get("message") or "The list could not be read.")
+    return parsed
+
+
+def describe_list(parsed: dict) -> str:
+    """A compact text version, e.g. for the opponent notes in the prompt."""
+    lines = [f"{parsed.get('name') or 'Army list'}: {parsed.get('faction_id')}, "
+             f"{' + '.join(parsed.get('detachments') or [])}, {parsed.get('points')} pts"]
+    for u in parsed.get("units") or []:
+        extra = []
+        if u.get("is_warlord"):
+            extra.append("Warlord")
+        if u.get("enhancement"):
+            extra.append(u["enhancement"])
+        if u.get("leads"):
+            extra.append(f"leads {u['leads']}")
+        lines.append(f"- {u['models']}x {u['name']}" + (f" ({', '.join(extra)})" if extra else ""))
+    return "\n".join(lines)

@@ -2,7 +2,7 @@
 
 Three layers:
 - a backup file to download and keep elsewhere (collection, own armies,
-  stars, notebooks, edited meta briefing), restorable from the app;
+  stars, notebooks, edited meta briefing, saved lists), restorable from the app;
 - automatic daily snapshots: the first change of a day keeps the previous
   state in <data>/backups/, the last SNAPSHOTS_KEPT per kind are kept;
 - before every restore the current state is snapshotted, so a restore can
@@ -23,7 +23,7 @@ from storage import json_lock, read_json, write_json_atomic
 APP_ID = "vibehammer50k"
 BACKUP_FORMAT = 1
 SNAPSHOTS_KEPT = 30
-SNAPSHOT_NAME = re.compile(r"^(inventory|meta)-\d{4}-\d{2}-\d{2}(-before-restore-\d{6})?\.json$")
+SNAPSHOT_NAME = re.compile(r"^(inventory|meta|lists)-\d{4}-\d{2}-\d{2}(-before-restore-\d{6})?\.json$")
 
 
 class BackupError(ValueError):
@@ -34,7 +34,9 @@ def _paths() -> dict[str, Path]:
     # Looked up at call time, so tests (and the data directory) are respected.
     import inventory
     import meta
-    return {"inventory": Path(inventory.INVENTORY_PATH), "meta": Path(meta.META_PATH)}
+    import saved_lists
+    return {"inventory": Path(inventory.INVENTORY_PATH), "meta": Path(meta.META_PATH),
+            "lists": Path(saved_lists.LISTS_PATH)}
 
 
 def backups_dir() -> Path:
@@ -79,6 +81,7 @@ def export_backup() -> dict:
             "inventory": read_json(paths["inventory"], {"factions": {}}),
             # Only the player's own edits; the shipped briefing comes with the app.
             "meta_guides": read_json(paths["meta"], None),
+            "saved_lists": read_json(paths["lists"], None),
         }
 
 
@@ -114,6 +117,9 @@ def restore_backup(data) -> dict:
     guides = data.get("meta_guides")
     if guides is not None and not isinstance(guides, dict):
         raise BackupError("The backup's meta briefing is damaged.")
+    saved = data.get("saved_lists")  # not in backups made before lists were kept
+    if saved is not None and not (isinstance(saved, dict) and isinstance(saved.get("lists"), list)):
+        raise BackupError("The backup's saved lists are damaged.")
     paths = _paths()
     with json_lock:
         _snapshot_before_restore("inventory")
@@ -121,7 +127,10 @@ def restore_backup(data) -> dict:
         if guides is not None:
             _snapshot_before_restore("meta")
             write_json_atomic(paths["meta"], guides)
-    return summarize(inv)
+        if saved is not None:
+            _snapshot_before_restore("lists")
+            write_json_atomic(paths["lists"], saved)
+    return {**summarize(inv), "lists": len(saved["lists"]) if saved else 0}
 
 
 def list_snapshots() -> list[dict]:
@@ -152,7 +161,7 @@ def restore_snapshot(name: str) -> dict:
     content = json.loads(path.read_text(encoding="utf-8"))
     if kind == "inventory":
         _check_inventory(content)
-    elif not isinstance(content, dict):
+    elif not isinstance(content, dict) or (kind == "lists" and not isinstance(content.get("lists"), list)):
         raise BackupError("The snapshot is damaged.")
     with json_lock:
         _snapshot_before_restore(kind)

@@ -148,9 +148,15 @@
         </div>
         <div class="form-group">
           <label>Their list (optional)</label>
-          <input type="file" id="opponent-list-file" accept=".json,application/json">
-          <small style="color:var(--muted)">A New Recruit export ("json"). It sets the opponent's faction and puts the list into the notes below.</small>
-          <div id="opponent-list-status" style="font-size:0.85rem; margin-top:4px;"></div>
+          <textarea id="opponent-list-text" rows="3"
+            placeholder="Paste their list: from the GW app, New Recruit, ListForge… or just their message"></textarea>
+          <div class="list-import-row">
+            <button type="button" class="copy-btn" id="read-list-btn">📋 Read list</button>
+            <label class="file-link">or load a file
+              <input type="file" id="opponent-list-file" accept=".json,.txt,.ros,text/plain,application/json" hidden>
+            </label>
+          </div>
+          <div id="opponent-list-status" class="data-status"></div>
         </div>
         <div class="form-group">
           <label>Notes (optional)</label>
@@ -173,6 +179,7 @@
           <button class="copy-btn" id="save-meta-btn" style="width:100%;">💾 Save Meta Briefing</button>
         </details>
         <button class="primary-btn" id="generate-btn">✨ Generate Optimal List</button>
+        <button class="copy-btn saved-lists-btn" id="saved-lists-btn" title="Every generated list is kept here">📜 Saved lists</button>
       </div>
 
       <div class="panel-box" id="roster-output">
@@ -189,7 +196,7 @@
     <section class="panel-box data-section">
       <h2>💾 Backups</h2>
       <p class="data-note">A backup file holds everything you entered: collection, own armies, stars,
-        hobby notebooks and your edits to the meta briefing. Keep it somewhere safe (cloud, NAS…).</p>
+        hobby notebooks, saved lists and your edits to the meta briefing. Keep it somewhere safe (cloud, NAS…).</p>
       <div id="backup-current" class="data-note"></div>
       <div class="data-buttons">
         <a class="primary-btn" id="backup-download" href="/api/backup" download>⬇ Download backup</a>

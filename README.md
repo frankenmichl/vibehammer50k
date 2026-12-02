@@ -65,8 +65,8 @@ Claude, or any OpenAI-compatible API (OpenRouter, LM Studio, llama.cpp...).
 
 ## Backups
 
-Everything you enter (collection, own armies, stars, hobby notebooks, edits to
-the meta briefing) can be backed up; the rules database is rebuilt, not backed up. Backups never
+Everything you enter (collection, own armies, stars, hobby notebooks, saved
+lists, edits to the meta briefing) can be backed up; the rules database is rebuilt, not backed up. Backups never
 contain API keys: those only live in the server's environment.
 
 - **In the app:** ⚙️ Data → *Download backup* / *Restore from file*. A restore
@@ -173,14 +173,19 @@ is needed.
 | File | Purpose |
 |---|---|
 | `app.py` | FastAPI routes |
+| `config.py` | Paths and defaults (environment variables) |
 | `build_db.py` | Imports wh40kdc into SQLite (`wh40k.db`) |
 | `database.py` | Queries against `wh40k.db` |
-| `inventory.py` / `meta.py` / `storage.py` | Collection and meta-briefing JSON files |
-| `factions.py` | Faction names and Space Marine chapters (Astartes units, chapter detachments) |
+| `inventory.py` / `meta.py` / `storage.py` | Collection, notebooks, own armies and meta-briefing JSON files |
+| `saved_lists.py` | Generated lists kept per army (history, ★ kept, names) |
+| `backup.py` | Backups and daily snapshots; also a command line (`python backup.py --help`) |
+| `factions.py` | Faction names, Space Marine chapters, own armies |
 | `list_builder.py` | Prompting the LLM and validating the returned roster |
-| `llm.py` | Chat backends: Ollama, Claude (Anthropic API), OpenAI-compatible |
+| `repair.py` | Small app-side fixes for nearly legal lists (leaders, warlord, enhancements, overshoot) |
 | `autofill.py` | Tops up a legal-but-short roster with the faction's most-taken units |
-| `meta_guides.json` | Editable per-faction meta notes fed to the LLM |
+| `llm.py` | Chat backends: Ollama, Claude (Anthropic API), OpenAI-compatible |
+| `list_import.py` | Reads shared lists: GW app text, New Recruit, ListForge… (opponent lists) |
+| `meta_guides.json` | Per-faction meta notes fed to the LLM (shipped defaults) |
 | `static/` | Frontend |
 
 ## Known limitations

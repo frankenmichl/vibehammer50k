@@ -13,3 +13,4 @@ compose.yaml
 Dockerfile
 .dockerignore
 backups
+lists.json

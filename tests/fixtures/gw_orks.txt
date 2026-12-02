@@ -1,0 +1,36 @@
+Waaagh! (1990 points)
+
+Orks
+Strike Force (2,000 points)
+War Horde
+
+
+CHARACTERS
+
+Warboss (80 points)
+  • Warlord
+  • 1x Attack squig
+  • 1x Big choppa
+  • 1x Kombi-weapon
+
+BATTLELINE
+
+Boyz (170 points)
+  • 1x Boss Nob
+    • 1x Power klaw
+    • 1x Slugga
+  • 19x Boy
+    • 19x Choppa
+    • 19x Slugga
+
+OTHER DATASHEETS
+
+Meganobz (100 points)
+  • 3x Meganob
+    • 3x Power klaw
+    • 3x Kustom shoota
+
+Battlewagon (160 points)
+  • 1x Deff rolla
+
+Exported with App Version: v1.40.0 (1), Data Version: v680
