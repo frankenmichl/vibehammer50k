@@ -497,7 +497,39 @@ def validate_and_price_roster(
     )
 
 
-def retry_feedback(errors: list[str], result: dict, unit_lookup: dict) -> str:
+def point_suggestions(result: dict, unit_lookup: dict, staples: list[str], gap: int, max_items: int = 10) -> list[str]:
+    """Concrete ways to fill a points gap, computed by the app: bigger squads for
+    units already in the list, then proven (meta) units not in it yet. Without
+    them, a model told "add 1210 pts" padded with the cheapest unit (50 Drop Pods)."""
+    out, budget = [], gap
+    units = result.get("units") or []
+    for u in units:
+        opts = [o for o in unit_lookup.get(u["unit_id"], {}).get("point_options") or [] if o.get("unit_count_min", 1) <= 1]
+        bigger = sorted((o for o in opts if o["models"] > u["models"] and o["points"] > u["points"]),
+                        key=lambda o: o["points"])
+        if bigger and bigger[0]["points"] - u["points"] <= budget:
+            extra = bigger[0]["points"] - u["points"]
+            out.append(f"{u['unit_id']}: {u['models']} -> {bigger[0]['models']} models (+{extra} pts)")
+            budget -= extra
+    present = {u["unit_id"] for u in units}
+    # Proven units, the bigger ones first while the gap is big (fewer, stronger units).
+    def biggest(uid):
+        return max((o["points"] for o in unit_lookup.get(uid, {}).get("point_options") or []), default=0)
+    for uid in sorted(staples[:20], key=lambda uid: -biggest(uid)):
+        if len(out) >= max_items or budget <= 0:
+            break
+        unit = unit_lookup.get(uid)
+        if not unit or uid in present:
+            continue
+        opts = sorted((o for o in unit.get("point_options") or [] if o.get("unit_count_min", 1) <= 1
+                       and o["points"] <= budget), key=lambda o: -o["points"])
+        if opts:
+            out.append(f"add {opts[0]['models']}x {uid} (+{opts[0]['points']} pts)")
+            budget -= opts[0]["points"]
+    return out[:max_items]
+
+
+def retry_feedback(errors: list[str], result: dict, unit_lookup: dict, staples: list[str] | None = None) -> str:
     """Tell the model what is wrong *and* where it stands, so it can fix the
     list instead of resubmitting it (it otherwise tends to repeat itself)."""
     lines = ["Your roster has validation issues:"]
@@ -524,6 +556,11 @@ def retry_feedback(errors: list[str], result: dict, unit_lookup: dict) -> str:
                 f"\nPOINTS: add {target_min - total} to {limit - total} pts of units or enhancements "
                 f"(keep the units above, ADD new ones or bigger squads)."
             )
+            ideas = point_suggestions(result, unit_lookup, staples or [], limit - total)
+            if ideas:
+                lines.append("These fit (points checked by the app), pick from them:")
+                lines += [f"- {i}" for i in ideas]
+            lines.append("Never repeat a cheap unit to fill points; at most 3 of the same datasheet.")
         elif total > limit:
             lines.append(f"\nPOINTS: remove at least {total - limit} pts.")
 
@@ -1115,7 +1152,7 @@ async def generate_army_list(
 
             history[:] = [
                 {"role": "assistant", "content": content},
-                {"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup)},
+                {"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup, staples)},
             ]
 
     if best_legal is not None:

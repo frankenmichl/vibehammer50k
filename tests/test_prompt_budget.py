@@ -34,3 +34,17 @@ def test_least_important_units_are_shortened_first():
     assert [len(line) for line in lines] == [100, 100, 100, 10]
     assert sum(map(len, fit_candidates(parts, budget=0))) == 40
     assert CANDIDATE_BUDGET_CHARS >= 20000
+
+
+def test_retry_feedback_suggests_concrete_units_for_a_points_gap():
+    """A vague 'add 1210 pts' made the model write 50 Drop Pods in a row."""
+    from list_builder import retry_feedback
+    ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        {"unit_id": "captain-in-terminator-armour", "models": 1, "is_warlord": True},
+        {"unit_id": "terminator-assault-squad", "models": 5}]}
+    _, errors, _, result = ctx.validate(roster)
+    feedback = retry_feedback(errors, result, ctx.unit_lookup, ctx.staples)
+    assert "These fit (points checked by the app)" in feedback
+    assert "- terminator-assault-squad: 5 -> 10 models (+170 pts)" in feedback
+    assert "Never repeat a cheap unit" in feedback
