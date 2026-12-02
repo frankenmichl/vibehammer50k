@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import date
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -10,8 +11,8 @@ from pydantic import BaseModel, Field
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
                       fetch_units_for_faction)
-from inventory import (add_custom_faction, delete_custom_faction, get_faction_model_counts, load_inventory,
-                       unit_builds, update_unit_inventory)
+from inventory import (add_custom_faction, delete_custom_faction, get_faction_model_counts, get_notebook,
+                       load_inventory, save_notebook, unit_builds, update_unit_inventory)
 from factions import (allows_unit, base_of, chapters_of, custom_factions, group_of, is_chapter_army, is_custom,
                       known_base, name_of, new_custom_id, rules_faction, unit_faction)
 from list_builder import explain_army_list, generate_army_list
@@ -100,6 +101,24 @@ def api_factions():
         result.extend(entry(c, f["id"]) for c in chapters_of(f["id"]))
         result.extend(entry(c, f["id"]) for c in own_by_group.get(f["id"], []))
     return result
+
+
+class NotebookRequest(BaseModel):
+    scheme: str = Field(default="", max_length=20000)
+    basing: str = Field(default="", max_length=20000)
+    lore: str = Field(default="", max_length=20000)
+    notes: str = Field(default="", max_length=20000)
+
+
+@app.get("/api/notebook/{faction_id}")
+def api_get_notebook(faction_id: str):
+    return get_notebook(faction_id)
+
+
+@app.put("/api/notebook/{faction_id}")
+def api_save_notebook(faction_id: str, req: NotebookRequest):
+    """An army's hobby notebook (colour scheme, basing, lore, notes), per army."""
+    return save_notebook(faction_id, req.model_dump(), date.today().isoformat())
 
 
 class CustomFactionRequest(BaseModel):

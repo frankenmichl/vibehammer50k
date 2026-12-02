@@ -134,3 +134,25 @@ def delete_custom_faction(faction_id: str) -> None:
         inv.get("custom_factions", {}).pop(faction_id, None)
         inv.get("factions", {}).pop(faction_id, None)
         save_inventory(inv)
+
+
+NOTEBOOK_SECTIONS = ("scheme", "basing", "lore", "notes")
+
+
+def get_notebook(faction_id: str) -> dict:
+    """An army's hobby notebook: colour scheme, basing, lore and free notes."""
+    book = load_inventory().get("factions", {}).get(faction_id, {}).get("notebook", {})
+    return {**{k: "" for k in NOTEBOOK_SECTIONS}, "updated": None, **book}
+
+
+def save_notebook(faction_id: str, sections: dict, updated: str) -> dict:
+    with json_lock:
+        inv = load_inventory()
+        entry = inv.setdefault("factions", {}).setdefault(faction_id, {"units": []})
+        book = {k: str(sections.get(k) or "") for k in NOTEBOOK_SECTIONS}
+        if any(v.strip() for v in book.values()):
+            entry["notebook"] = {**book, "updated": updated}
+        else:
+            entry.pop("notebook", None)
+        save_inventory(inv)
+    return get_notebook(faction_id)

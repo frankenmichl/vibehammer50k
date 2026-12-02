@@ -527,6 +527,100 @@ details.form-section[open] > summary {
   margin-bottom: 4px;
 }
 
+/* --- Hobby notebook ----------------------------------------------------------- */
+details.notebook {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+details.notebook > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details.notebook > summary small {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+}
+
+.notebook-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  margin-top: 12px;
+}
+
+.notebook-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.notebook-grid textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.5;
+  overflow: hidden;
+}
+
+.notebook-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: 10px 0 0;
+}
+
+.notebook-hint code, .md-view code {
+  background: var(--bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+/* Rendered notebook sections */
+.md-view {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 14px;
+  min-height: 60px;
+  color: var(--text);
+  font-weight: 400;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  cursor: text;
+}
+
+.md-view:hover {
+  border-color: #3a4150;
+}
+
+.md-view > :first-child { margin-top: 0; }
+.md-view > :last-child { margin-bottom: 0; }
+.md-view p { margin: 0 0 6px; }
+.md-view h4, .md-view h5, .md-view h6 { margin: 10px 0 4px; color: var(--text); }
+.md-view h4 { font-size: 1.05rem; }
+.md-view h5 { font-size: 0.95rem; }
+.md-view h6 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.md-view ul, .md-view ol { margin: 4px 0 8px; padding-left: 22px; }
+.md-view ul.md-tasks { list-style: none; padding-left: 4px; }
+.md-view ul.md-tasks li.done { color: var(--muted); text-decoration: line-through; }
+.md-view blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.md-view hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+.md-view a { color: #93c5fd; }
+
+@media (max-width: 700px) {
+  .notebook-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- New army dialog ---------------------------------------------------------- */
 dialog#new-army-dialog {
   background: var(--card);

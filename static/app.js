@@ -374,7 +374,158 @@ async function loadUnits(factionId) {
   const res = await fetch("/api/units/" + encodeURIComponent(factionId));
   allUnits = await res.json();
   render();
+  loadNotebook(factionId);
 }
+
+// --- A small, safe Markdown renderer for the notebook ------------------------
+// Everything is HTML-escaped first, then a subset of Markdown is applied:
+// # headings, **bold**, *italic*, `code`, [links](https://...), - lists,
+// 1. numbered lists, - [ ] / - [x] checkboxes, > quotes, --- rules.
+function mdInline(text) {
+  return esc(text)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+
+function renderMarkdown(src) {
+  const out = [];
+  let list = null;  // "ul" | "ol"
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  for (const raw of String(src || "").split("\n")) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { closeList(); continue; }
+    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
+      closeList();
+      out.push(`<h${m[1].length + 3}>${mdInline(m[2])}</h${m[1].length + 3}>`);
+    } else if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
+      closeList();
+      out.push("<hr>");
+    } else if ((m = line.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*)$/))) {
+      if (list !== "ul") { closeList(); out.push('<ul class="md-tasks">'); list = "ul"; }
+      const done = m[1].toLowerCase() === "x";
+      out.push(`<li class="${done ? "done" : ""}">${done ? "☑" : "☐"} ${mdInline(m[2])}</li>`);
+    } else if ((m = line.match(/^\s*[-*]\s+(.*)$/))) {
+      if (list !== "ul") { closeList(); out.push("<ul>"); list = "ul"; }
+      out.push(`<li>${mdInline(m[1])}</li>`);
+    } else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      if (list !== "ol") { closeList(); out.push("<ol>"); list = "ol"; }
+      out.push(`<li>${mdInline(m[1])}</li>`);
+    } else if ((m = line.match(/^>\s?(.*)$/))) {
+      closeList();
+      out.push(`<blockquote>${mdInline(m[1])}</blockquote>`);
+    } else {
+      closeList();
+      out.push(`<p>${mdInline(line)}</p>`);
+    }
+  }
+  closeList();
+  return out.join("");
+}
+
+// --- Hobby notebook per army: colour scheme, basing, lore, notes -------------
+let notebookFaction = "";
+let notebookTimer = null;
+
+function notebookFields() {
+  return [...document.querySelectorAll("#notebook textarea[data-section]")];
+}
+
+function viewOf(textarea) {
+  let view = textarea.previousElementSibling;
+  if (!view || !view.classList.contains("md-view")) {
+    view = document.createElement("div");
+    view.className = "md-view";
+    view.tabIndex = 0;
+    view.title = "Tap to edit";
+    textarea.before(view);
+    const edit = e => {
+      if (e.target.closest("a")) return;  // links open, they don't switch to editing
+      showEditor(textarea);
+    };
+    view.addEventListener("click", edit);
+    view.addEventListener("keydown", e => { if (e.key === "Enter") edit(e); });
+  }
+  return view;
+}
+
+// Show the rendered Markdown, or the editor when the section is still empty.
+function showView(textarea) {
+  const view = viewOf(textarea);
+  const empty = !textarea.value.trim();
+  view.innerHTML = empty ? "" : renderMarkdown(textarea.value);
+  view.hidden = empty;
+  textarea.hidden = !empty;
+}
+
+function showEditor(textarea) {
+  viewOf(textarea).hidden = true;
+  textarea.hidden = false;
+  autosize(textarea);
+  textarea.focus();
+}
+
+function autosize(el) {
+  el.style.height = "auto";
+  el.style.height = Math.max(el.scrollHeight, 60) + "px";
+}
+
+function notebookStatus(book) {
+  const filled = notebookFields().filter(t => t.value.trim()).length;
+  document.getElementById("notebook-status").textContent = book.updated
+    ? `${filled} of 4 sections · last edited ${new Date(book.updated).toLocaleDateString()}`
+    : "empty: note your colour scheme and basing for later";
+}
+
+async function loadNotebook(factionId) {
+  // Don't lose unsaved typing when switching armies.
+  if (notebookTimer) {
+    clearTimeout(notebookTimer);
+    await saveNotebook();
+  }
+  notebookFaction = factionId;
+  try {
+    const res = await fetch("/api/notebook/" + encodeURIComponent(factionId));
+    const book = await res.json();
+    if (notebookFaction !== factionId) return;  // switched again meanwhile
+    notebookFields().forEach(t => { t.value = book[t.dataset.section] || ""; showView(t); autosize(t); });
+    notebookStatus(book);
+  } catch {
+    // the notebook is optional; the inventory works without it
+  }
+}
+
+async function saveNotebook() {
+  notebookTimer = null;
+  const factionId = notebookFaction;
+  const body = Object.fromEntries(notebookFields().map(t => [t.dataset.section, t.value]));
+  document.getElementById("notebook-status").textContent = "Saving…";
+  try {
+    const res = await fetch("/api/notebook/" + encodeURIComponent(factionId), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (factionId === notebookFaction) notebookStatus(await res.json());
+  } catch (err) {
+    document.getElementById("notebook-status").textContent = "⚠ not saved: " + err.message;
+  }
+}
+
+notebookFields().forEach(t => t.addEventListener("blur", () => showView(t)));
+
+notebookFields().forEach(t => t.addEventListener("input", () => {
+  autosize(t);
+  document.getElementById("notebook-status").textContent = "Editing…";
+  clearTimeout(notebookTimer);
+  notebookTimer = setTimeout(saveNotebook, 800);
+}));
+
+document.getElementById("notebook").addEventListener("toggle", e => {
+  if (e.target.open) notebookFields().forEach(autosize);  // heights are 0 while closed
+});
 
 // The three counts are separate groups of models (painted / built but
 // unpainted / still on the sprue). "+" on a later stage promotes a model from
