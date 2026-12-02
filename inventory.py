@@ -159,3 +159,60 @@ def save_notebook(faction_id: str, sections: dict, updated: str) -> dict:
             entry.pop("notebook", None)
         save_inventory(inv)
     return get_notebook(faction_id)
+
+
+def move_collection(source: str, target: str, allowed: set[str], with_notebook: bool) -> dict:
+    """Move an army's collection into another army with the same models (e.g.
+    Adeptus Astartes -> an own "Raptors" army based on Raven Guard).
+
+    Units the target may field move over; counts, glued loadouts and notes are
+    added to what the target already has, a star stays a star. Units the target
+    may not field (another chapter's) stay where they are. The day's snapshot
+    keeps the state before the move.
+    """
+    from backup import snapshot_before
+
+    with json_lock:
+        snapshot_before("inventory", "move")  # a move can be undone from ⚙️ Data
+        inv = load_inventory()
+        factions = inv.setdefault("factions", {})
+        src = factions.get(source, {"units": []})
+        dst = factions.setdefault(target, {"units": []})
+        by_id = {u["unit_id"]: u for u in dst.get("units", [])}
+        stay, moved, models = [], 0, 0
+        for unit in src.get("units", []):
+            if unit["unit_id"] not in allowed:
+                stay.append(unit)
+                continue
+            counts = {k: max(0, int((unit.get("models") or {}).get(k, 0))) for k in ("battle_ready", "built", "owned")}
+            have = by_id.get(unit["unit_id"])
+            if have is None:
+                have = {"unit_id": unit["unit_id"], "name": unit.get("name", unit["unit_id"]),
+                        "models": {"battle_ready": 0, "built": 0, "owned": 0}, "builds": [], "notes": ""}
+                dst["units"].append(have)
+                by_id[unit["unit_id"]] = have
+            for k, n in counts.items():
+                have["models"][k] = have["models"].get(k, 0) + n
+            have["builds"] = clean_builds(unit_builds(have) + unit_builds(unit))
+            notes = [n for n in (have.get("notes", "").strip(), str(unit.get("notes") or "").strip()) if n]
+            have["notes"] = " / ".join(dict.fromkeys(notes))
+            if unit.get("core"):
+                have["core"] = True
+            have.pop("magnetized", None)
+            have.pop("built_loadouts", None)
+            moved += 1
+            models += sum(counts.values())
+        src["units"] = stay
+        dst["units"].sort(key=lambda u: u["name"])
+
+        notebook_moved = False
+        if with_notebook and src.get("notebook"):
+            mine, theirs = src.pop("notebook"), dst.get("notebook") or {}
+            # Keep both texts where both armies wrote something.
+            merged = {k: "\n\n".join(t for t in (str(theirs.get(k) or "").strip(), str(mine.get(k) or "").strip()) if t)
+                      for k in NOTEBOOK_SECTIONS}
+            dst["notebook"] = {**merged, "updated": mine.get("updated") or theirs.get("updated")}
+            notebook_moved = True
+        save_inventory(inv)
+    return {"units": moved, "models": models, "stayed": [u.get("name", u["unit_id"]) for u in stay],
+            "notebook": notebook_moved}

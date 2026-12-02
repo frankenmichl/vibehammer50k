@@ -19,9 +19,9 @@ from config import (DB_PATH, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
                       fetch_units_for_faction)
 from inventory import (add_custom_faction, delete_custom_faction, get_faction_model_counts, get_notebook,
-                       load_inventory, save_notebook, unit_builds, update_unit_inventory)
+                       load_inventory, move_collection, save_notebook, unit_builds, update_unit_inventory)
 from factions import (allows_unit, base_of, chapters_of, custom_factions, group_of, is_chapter_army, is_custom,
-                      known_base, name_of, new_custom_id, rules_faction, unit_faction)
+                      known_base, label, name_of, new_custom_id, rules_faction, unit_faction)
 from list_builder import ArmyContext, explain_army_list, generate_army_list
 from wargear import wargear_options
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
@@ -127,6 +127,32 @@ def api_get_notebook(faction_id: str):
 def api_save_notebook(faction_id: str, req: NotebookRequest):
     """An army's hobby notebook (colour scheme, basing, lore, notes), per army."""
     return save_notebook(faction_id, req.model_dump(), date.today().isoformat())
+
+
+class MoveCollectionRequest(BaseModel):
+    source: str
+    target: str
+    notebook: bool = True
+
+
+@app.get("/api/inventory/move-targets/{faction_id}")
+def api_move_targets(faction_id: str):
+    """Armies a collection can move to: the same models (Astartes, its chapters
+    and own armies based on them; Necrons and own Necron armies...)."""
+    group = unit_faction(faction_id)
+    candidates = list(fetch_all_faction_ids()) + [c for f in fetch_all_faction_ids() for c in chapters_of(f)]
+    candidates += list(custom_factions())
+    return [{"id": f, "name": label(f)} for f in dict.fromkeys(candidates)
+            if f != faction_id and unit_faction(f) == group]
+
+
+@app.post("/api/inventory/move")
+def api_move_collection(req: MoveCollectionRequest):
+    if req.source == req.target or unit_faction(req.source) != unit_faction(req.target):
+        raise HTTPException(status_code=400, detail="A collection can only move to an army with the same models.")
+    allowed = {u["unit_id"] for u in fetch_units_for_faction(unit_faction(req.target))
+               if allows_unit(req.target, u["restricted_to"])}
+    return move_collection(req.source, req.target, allowed, req.notebook)
 
 
 class CustomFactionRequest(BaseModel):
@@ -241,8 +267,11 @@ def api_validate(req: ValidateRequest):
     ctx = ArmyContext(req.faction_id, req.points_limit, req.inventory_mode, names or None,
                       req.force_disposition, all_units=True)
     ok, errors, warnings, result = ctx.validate(req.roster)
+    # The model-facing wording mentions JSON fields; say it for people.
+    errors = ["Pick at least one detachment above." if e.startswith("No detachment chosen") else e for e in errors]
     if not req.roster.get("units"):
-        errors = ["The list is still empty: add units with ＋ Add unit."]  # the model-facing text says 'array'
+        errors = [e for e in errors if e.startswith("Pick at least one detachment")]
+        errors.append("The list is still empty: add units with ＋ Add unit.")  # the model-facing text says 'array'
     result.update(valid=ok, errors=errors, warnings=warnings, attempts=None, autofill=[], edited=True)
     return ctx.finish(result)
 
@@ -268,6 +297,8 @@ def api_editor_options(faction_id: str):
         "units": units,
         "enhancements": [{"name": e["name"], "points": e["points"], "detachment": e["detachment"],
                           "restrictions": e.get("restrictions", "")} for e in ctx.enhancements],
+        "detachments": [{"name": d["name"], "dp": d["detachment_points"] or 0,
+                         "dispositions": d["force_dispositions"]} for d in ctx.detachments],
     }
 
 

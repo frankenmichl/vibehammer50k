@@ -38,6 +38,7 @@ def test_editor_options(client):
     assert {t["points"] for t in warriors["tiers"]}
     lord = opts["units"]["lokhust-lord"]
     assert lord["warlord_eligible"] and "lokhust-destroyers" in lord["leads"]
+    assert {"name": "Cursed Legion", "dp": 2, "dispositions": ["purge-the-foe"]} in opts["detachments"]
     dermal = next(e for e in opts["enhancements"] if e["name"] == "Enaegic Dermal Bond")
     assert dermal["detachment"] == "Awakened Dynasty" and dermal["points"] > 0
 
@@ -70,3 +71,10 @@ def test_a_new_empty_list(client):
         {"unit_id": "lokhust-lord", "models": 1, "is_warlord": True},
         {"unit_id": "lokhust-destroyers", "models": 6}]})
     assert small["total_points"] == 270 and any("under-strength" in e for e in small["errors"])
+
+
+def test_editor_hints_for_people_not_models(client):
+    data = check(client, {"detachments": [], "units": []})
+    assert data["errors"] == ["Pick at least one detachment above.", "The list is still empty: add units with ＋ Add unit."]
+    data = check(client, {"detachments": [], "units": [{"unit_id": "overlord", "models": 1, "is_warlord": True}]})
+    assert "Pick at least one detachment above." in data["errors"]

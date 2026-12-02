@@ -21,6 +21,7 @@
     <h1><img src="/static/icon-192.png" alt="" class="logo"> Vibehammer <span>50.000</span></h1>
     <nav class="tabs">
       <button class="tab-btn active" data-tab="tab-inventory">📦 Army Inventory</button>
+      <button class="tab-btn" data-tab="tab-lists">📜 Lists</button>
       <button class="tab-btn" data-tab="tab-builder">🤖 AI List Builder</button>
       <button class="tab-btn" data-tab="tab-data">⚙️ Data</button>
     </nav>
@@ -34,6 +35,7 @@
       <input type="text" id="search-input" placeholder="Search unit or keyword (e.g. Terminator, Vehicle)...">
       <button class="toggle-owned" id="filter-owned-btn">Owned Only (Hide 0)</button>
       <button class="toggle-owned" id="new-army-btn" title="Your own army based on any faction or chapter, e.g. a successor chapter or a second army">+ New army</button>
+      <button class="toggle-owned" id="move-army-btn" title="Move this army's models to another army with the same models, e.g. into a successor chapter">⇄ Move to…</button>
       <button class="toggle-owned danger" id="delete-army-btn" hidden>Delete army</button>
     </div>
 
@@ -71,6 +73,16 @@
     </details>
 
     <div id="units-list" class="unit-list"></div>
+  </div>
+
+  <!-- TAB: LISTS (saved, new, edit) -->
+  <div id="tab-lists" class="tab-panel">
+    <div class="controls toolbar lists-toolbar">
+      <select id="lists-faction" aria-label="Army"></select>
+      <button class="primary-btn" id="lists-new">📝 New list</button>
+      <button class="copy-btn" id="lists-ai" title="Let your AI build a list for this army">✨ Build one with AI</button>
+    </div>
+    <div class="panel-box" id="lists-output"></div>
   </div>
 
   <!-- TAB 2: AI LIST BUILDER -->
@@ -180,8 +192,8 @@
         </details>
         <button class="primary-btn" id="generate-btn">✨ Generate Optimal List</button>
         <div class="list-buttons">
-          <button class="copy-btn" id="saved-lists-btn" title="Every generated list is kept here">📜 Saved lists</button>
-          <button class="copy-btn" id="new-list-btn" title="Build a list yourself, no AI needed">📝 New list</button>
+          <button class="copy-btn" id="saved-lists-btn" title="All saved lists of this army, in the 📜 Lists tab">📜 Saved lists</button>
+          <button class="copy-btn" id="new-list-btn" title="Build a list yourself, no AI needed (📜 Lists tab)">📝 New list</button>
         </div>
       </div>
 
@@ -248,6 +260,23 @@
   <input type="text" id="picker-search" placeholder="Search units or keywords…" autocomplete="off">
   <label class="mag"><input type="checkbox" id="picker-owned"> Only units I own</label>
   <div id="picker-list" class="picker-list"></div>
+</dialog>
+
+<dialog id="move-dialog" class="small-dialog">
+  <form method="dialog" id="move-form">
+    <h3>Move this collection</h3>
+    <p class="dialog-note" id="move-note"></p>
+    <div class="form-group">
+      <label for="move-target">Move to</label>
+      <select id="move-target"></select>
+    </div>
+    <label class="mag"><input type="checkbox" id="move-notebook" checked> Also move the hobby notebook</label>
+    <div id="move-error" class="dialog-error"></div>
+    <div class="dialog-buttons">
+      <button type="button" class="copy-btn" id="move-cancel">Cancel</button>
+      <button type="submit" class="primary-btn">Move</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="new-army-dialog">

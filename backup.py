@@ -23,7 +23,7 @@ from storage import json_lock, read_json, write_json_atomic
 APP_ID = "vibehammer50k"
 BACKUP_FORMAT = 1
 SNAPSHOTS_KEPT = 30
-SNAPSHOT_NAME = re.compile(r"^(inventory|meta|lists)-\d{4}-\d{2}-\d{2}(-before-restore-\d{6})?\.json$")
+SNAPSHOT_NAME = re.compile(r"^(inventory|meta|lists)-\d{4}-\d{2}-\d{2}(-before-(restore|move)-\d{6})?\.json$")
 
 
 class BackupError(ValueError):
@@ -44,9 +44,9 @@ def backups_dir() -> Path:
 
 
 def _prune(kind: str) -> None:
-    daily = sorted(p for p in backups_dir().glob(f"{kind}-*.json") if "before-restore" not in p.name)
-    restores = sorted(p for p in backups_dir().glob(f"{kind}-*-before-restore-*.json"))
-    for old in daily[:-SNAPSHOTS_KEPT] + restores[:-SNAPSHOTS_KEPT]:
+    daily = sorted(p for p in backups_dir().glob(f"{kind}-*.json") if "-before-" not in p.name)
+    before = sorted(p for p in backups_dir().glob(f"{kind}-*-before-*.json"))
+    for old in daily[:-SNAPSHOTS_KEPT] + before[:-SNAPSHOTS_KEPT]:
         old.unlink(missing_ok=True)
 
 
@@ -63,12 +63,17 @@ def snapshot_before_write(kind: str) -> None:
     _prune(kind)
 
 
-def _snapshot_before_restore(kind: str) -> None:
+def snapshot_before(kind: str, reason: str) -> None:
+    """Keep the current state right before a big change ("restore", "move")."""
     path = _paths()[kind]
     if path.exists():
         backups_dir().mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, backups_dir() / f"{kind}-{datetime.now():%Y-%m-%d-before-restore-%H%M%S}.json")
+        shutil.copy2(path, backups_dir() / f"{kind}-{datetime.now():%Y-%m-%d}-before-{reason}-{datetime.now():%H%M%S}.json")
         _prune(kind)
+
+
+def _snapshot_before_restore(kind: str) -> None:
+    snapshot_before(kind, "restore")
 
 
 def export_backup() -> dict:
@@ -141,6 +146,7 @@ def list_snapshots() -> list[dict]:
         if SNAPSHOT_NAME.match(p.name):
             out.append({"name": p.name, "kind": p.name.split("-", 1)[0], "size": p.stat().st_size,
                         "before_restore": "before-restore" in p.name,
+                        "before_move": "before-move" in p.name,
                         "modified": datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="minutes")})
     return sorted(out, key=lambda s: s["name"], reverse=True)
 

@@ -20,17 +20,21 @@ async function readJson(res) {
   }
 }
 
+function activateTab(tabId, { showLists = true } = {}) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === tabId));
+  if (tabId === "tab-data") {
+    loadDataTab();
+    loadRulesInfo();
+  }
+  if (tabId === "tab-lists") {
+    listOut = document.getElementById("lists-output");
+    if (showLists && !editState) showSavedLists();
+  }
+}
+
 document.querySelectorAll(".tab-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.tab).classList.add("active");
-    if (btn.dataset.tab === "tab-data") {
-      loadDataTab();
-      loadRulesInfo();
-    }
-  });
+  btn.addEventListener("click", () => activateTab(btn.dataset.tab));
 });
 
 // --- Data tab: backups ----------------------------------------------------------
@@ -52,7 +56,7 @@ async function loadDataTab() {
       <div class="snapshot">
         <div>
           <strong>${{ meta: "📘 Meta briefing", lists: "📜 Saved lists" }[s.kind] || "📦 Collection"}</strong>
-          <small>${esc(new Date(s.modified).toLocaleString())}${s.before_restore ? " · before a restore" : ""}</small>
+          <small>${esc(new Date(s.modified).toLocaleString())}${s.before_restore ? " · before a restore" : ""}${s.before_move ? " · before a move" : ""}</small>
         </div>
         <div class="snapshot-actions">
           <a class="copy-btn" href="/api/backups/${encodeURIComponent(s.name)}" download title="Download">⬇</a>
@@ -165,7 +169,7 @@ document.getElementById("snapshot-list").addEventListener("click", async e => {
 // --- Remembered settings (per browser) ---------------------------------------
 // Form fields whose last value is restored on the next visit.
 const REMEMBERED_FIELDS = [
-  "faction-select", "llm-provider", "ollama-url", "openai-url", "ollama-think", "builder-faction",
+  "faction-select", "llm-provider", "ollama-url", "openai-url", "ollama-think", "builder-faction", "lists-faction",
   "inventory-mode", "opponent-faction", "opponent-notes", "points-limit"
 ];
 const SETTINGS_KEY = "vibehammer.settings";
@@ -456,7 +460,8 @@ async function populateFactionDropdowns(keepSelection = false) {
 
   const ownSelects = [
     document.getElementById("faction-select"),
-    document.getElementById("builder-faction")
+    document.getElementById("builder-faction"),
+    document.getElementById("lists-faction")
   ];
 
   ownSelects.forEach(sel => {
@@ -520,7 +525,7 @@ async function init() {
   // Remembered server URLs only where the server allows choosing them.
   ["ollama-url", "openai-url"].forEach(id => { if (!document.getElementById(id).dataset.locked) restoreField(id); });
   await populateFactionDropdowns(false);
-  ["faction-select", "builder-faction", "opponent-faction"].forEach(restoreField);
+  ["faction-select", "builder-faction", "opponent-faction", "lists-faction"].forEach(restoreField);
   const sel = document.getElementById("faction-select");
   if (sel.options.length > 0) {
     currentFaction = sel.value;
@@ -1013,10 +1018,19 @@ function savedListBar() {
     </div>`;
 }
 
-// The saved lists of the army chosen in the builder, newest first (kept ones on top).
+// Lists show up either in the 📜 Lists tab or in the builder's result panel.
+let listOut = document.getElementById("roster-output");
+
+function listsFactionId() {
+  return listOut.id === "lists-output"
+    ? document.getElementById("lists-faction").value
+    : document.getElementById("builder-faction").value;
+}
+
+// The saved lists of an army, newest first (kept ones on top).
 async function showSavedLists() {
-  const out = document.getElementById("roster-output");
-  const factionId = document.getElementById("builder-faction").value;
+  const out = listOut;
+  const factionId = listsFactionId();
   const factionName = (allFactions.find(f => f.id === factionId) || {}).name || factionId;
   let lists = [];
   try {
@@ -1042,7 +1056,7 @@ async function showSavedLists() {
 }
 
 async function openSavedList(id) {
-  const out = document.getElementById("roster-output");
+  const out = listOut;
   const res = await fetch("/api/lists/" + encodeURIComponent(id));
   const entry = await readJson(res);
   if (!res.ok) {
@@ -1073,9 +1087,37 @@ async function updateSavedList(changes) {
   if (bar) bar.outerHTML = savedListBar();
 }
 
-document.getElementById("saved-lists-btn").addEventListener("click", showSavedLists);
+// --- 📜 Lists tab ---------------------------------------------------------------
+// The builder's list buttons lead there, with the builder's army.
+function openListsTab(thenNew = false) {
+  document.getElementById("lists-faction").value = document.getElementById("builder-faction").value;
+  editState = null;
+  // Opening the editor right away: don't also load the list overview (it could land last).
+  activateTab("tab-lists", { showLists: !thenNew });
+  if (thenNew) startNewList(document.getElementById("lists-faction").value);
+}
 
-document.getElementById("roster-output").addEventListener("click", async e => {
+document.getElementById("saved-lists-btn").addEventListener("click", () => openListsTab());
+document.getElementById("new-list-btn").addEventListener("click", () => openListsTab(true));
+document.getElementById("lists-new").addEventListener("click", () => {
+  listOut = document.getElementById("lists-output");
+  startNewList(document.getElementById("lists-faction").value);
+});
+document.getElementById("lists-faction").addEventListener("change", () => {
+  listOut = document.getElementById("lists-output");
+  editState = null;
+  rememberField("lists-faction");
+  showSavedLists();
+});
+document.getElementById("lists-ai").addEventListener("click", () => {
+  // Same army in the builder, then off to the AI.
+  const sel = document.getElementById("builder-faction");
+  sel.value = document.getElementById("lists-faction").value;
+  sel.dispatchEvent(new Event("change"));
+  activateTab("tab-builder");
+});
+
+const savedListsClick = async e => {
   const t = e.target.closest("button");
   if (!t) return;
   if (t.id === "back-to-lists-btn") return showSavedLists();
@@ -1091,7 +1133,7 @@ document.getElementById("roster-output").addEventListener("click", async e => {
     await fetch("/api/lists/" + encodeURIComponent(t.dataset.delete), { method: "DELETE" });
     showSavedLists();
   }
-});
+};
 
 // --- Manual editing of a list ------------------------------------------------------
 // The app checks every change with the same rules as generated lists
@@ -1119,7 +1161,7 @@ function rosterFromResult(r) {
 
 async function startEditing() {
   if (!lastGeneratedRoster || !lastGenerateParams) return;
-  const out = document.getElementById("roster-output");
+  const out = listOut;
   let options;
   try {
     options = await editorOptions(lastGenerateParams.faction_id);
@@ -1190,7 +1232,7 @@ function renderEditor(out) {
   out.innerHTML = `
     <div class="roster-header">
       <div>
-        <h2 style="margin:0; font-size:1.2rem;">✏️ Editing: ${esc(editState.roster.detachments.join(" + ") || "no detachment")}</h2>
+        <h2 id="edit-title" style="margin:0; font-size:1.2rem;">✏️ ${esc(editState.roster.detachments.join(" + ") || "New list")}</h2>
         <div id="edit-status" class="edit-status">Checking…</div>
       </div>
       <div class="edit-actions">
@@ -1198,6 +1240,7 @@ function renderEditor(out) {
         <button class="copy-btn" id="edit-cancel">Cancel</button>
       </div>
     </div>
+    ${editSetupHtml()}
     <div id="edit-problems"></div>
     <div class="edit-cards">${editState.roster.units.map(editCardHtml).join("")}</div>
     <button class="copy-btn add-unit-btn" id="add-unit-btn">＋ Add unit</button>`;
@@ -1266,15 +1309,10 @@ document.getElementById("picker-list").addEventListener("click", e => {
 });
 
 // --- Starting an empty list from the army setup ----------------------------------
-async function startNewList() {
-  const factionId = document.getElementById("builder-faction").value;
-  const out = document.getElementById("roster-output");
-  if (!chosenDetachments.length) {
-    out.innerHTML = `<div class="gap-box">📝 To build a list yourself, first pick its detachments in
-      <strong>Army setup</strong> (step 2). "Let the AI choose" only applies to generated lists.</div>`;
-    document.querySelector(".army-setup").scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
-  }
+// A new list: points, detachments and Force Disposition are set in the editor.
+// If the builder's army setup already has detachments for this army, start from them.
+async function startNewList(factionId = listsFactionId()) {
+  const out = listOut;
   let options;
   try {
     options = await editorOptions(factionId);
@@ -1282,6 +1320,7 @@ async function startNewList() {
     out.innerHTML = `<div class="warn-box">Could not load the editor: ${esc(err.message)}</div>`;
     return;
   }
+  const sameArmy = setup.factionId === factionId;
   lastGenerateParams = {
     provider: currentProvider(), ollama_url: currentLlmUrl(),
     think: document.getElementById("ollama-think").checked,
@@ -1294,18 +1333,89 @@ async function startNewList() {
   editState = {
     factionId, opponent: lastGenerateParams.opponent_faction,
     inventoryMode: lastGenerateParams.inventory_mode,
-    pointsLimit: pointsLimit(), disposition: chosenDisposition,
+    pointsLimit: pointsLimit(),
+    disposition: sameArmy ? chosenDisposition : null,
     original: null, editedFrom: null,
-    roster: { detachments: [...chosenDetachments], units: [] },
+    roster: { detachments: sameArmy ? [...chosenDetachments] : [], units: [] },
     result: null, options, timer: null,
   };
   renderEditor(out);
   if (window.matchMedia("(max-width: 850px)").matches) out.scrollIntoView({ behavior: "smooth", block: "start" });
   validateEdit();
-  openUnitPicker();
+  if (editState.roster.detachments.length) openUnitPicker();
 }
 
-document.getElementById("new-list-btn").addEventListener("click", startNewList);
+// --- The editor's own setup: points, detachments, Force Disposition ---------------
+function editBudget() {
+  return editState.pointsLimit <= 1000 ? 2 : 3;  // Incursion / Strike Force, as on the server
+}
+
+function editSetupHtml() {
+  const dets = editState.options.detachments || [];
+  const chosen = editState.roster.detachments;
+  const used = dets.filter(d => chosen.includes(d.name)).reduce((n, d) => n + d.dp, 0);
+  const offered = [...new Set(dets.filter(d => chosen.includes(d.name)).flatMap(d => d.dispositions))];
+  return `
+    <div class="edit-setup">
+      <label class="edit-field edit-points">Points
+        <input type="number" id="edit-points" value="${esc(editState.pointsLimit)}" step="250" min="250" max="5000">
+      </label>
+      <div class="edit-field">Detachments <small>${used} of ${editBudget()} DP</small>
+        <div class="chips">${dets.map(d => {
+          const on = chosen.includes(d.name);
+          return `<button class="chip${on ? " active" : ""}" data-edit-det="${esc(d.name)}"
+            ${!on && used + d.dp > editBudget() ? "disabled" : ""}>${esc(d.name)} <small>${d.dp} DP</small></button>`;
+        }).join("")}</div>
+      </div>
+      ${offered.length ? `
+        <label class="edit-field">Force Disposition
+          <select id="edit-disposition">
+            <option value="">Any</option>
+            ${offered.map(fd => `<option value="${esc(fd)}" ${editState.disposition === fd ? "selected" : ""}>${esc(prettyDisposition(fd))}</option>`).join("")}
+          </select>
+        </label>` : ""}
+    </div>`;
+}
+
+function refreshEditSetup() {
+  const box = document.querySelector(".edit-setup");
+  if (box) box.outerHTML = editSetupHtml();
+  const title = document.getElementById("edit-title");
+  if (title) title.textContent = "✏️ " + (editState.roster.detachments.join(" + ") || "New list");
+}
+
+// Detachment chips. Returns true if the click was handled here.
+function editSetupClick(e) {
+  const chipEl = e.target.closest("[data-edit-det]");
+  if (!chipEl || chipEl.disabled || !editState) return false;
+  const name = chipEl.dataset.editDet;
+  const dets = editState.roster.detachments;
+  editState.roster.detachments = dets.includes(name) ? dets.filter(n => n !== name) : [...dets, name];
+  refreshEditSetup();
+  rerenderEditCards();   // the enhancement choices depend on the detachments
+  return true;
+}
+
+// Points and Force Disposition. Returns true if the change was handled here.
+function editSetupChange(e) {
+  if (!editState) return false;
+  if (e.target.id === "edit-points") {
+    editState.pointsLimit = parseInt(e.target.value, 10) || 2000;
+    // Fewer DP at Incursion: drop detachments from the end until they fit.
+    const dets = editState.options.detachments || [];
+    const dp = () => dets.filter(d => editState.roster.detachments.includes(d.name)).reduce((n, d) => n + d.dp, 0);
+    while (editState.roster.detachments.length && dp() > editBudget()) editState.roster.detachments.pop();
+    refreshEditSetup();
+    rerenderEditCards();
+    return true;
+  }
+  if (e.target.id === "edit-disposition") {
+    editState.disposition = e.target.value || null;
+    scheduleValidate();
+    return true;
+  }
+  return false;
+}
 
 function rerenderEditCards() {
   document.querySelector(".edit-cards").innerHTML = editState.roster.units.map(editCardHtml).join("");
@@ -1388,22 +1498,30 @@ function editAction(e) {
   }
 }
 
-document.getElementById("roster-output").addEventListener("click", e => {
+const editorClick = e => {
   if (!editState) return;
   if (e.target.id === "edit-cancel") {
     const original = editState.original;
     editState = null;
-    if (original) return renderRoster(original, document.getElementById("roster-output"));
+    if (original) return renderRoster(original, listOut);
     return showSavedLists();  // a new list that was never saved
   }
   if (e.target.id === "add-unit-btn") return openUnitPicker();
   if (e.target.id === "edit-save") return saveEdit();
+  if (editSetupClick(e)) return;
   editAction(e);
-});
-document.getElementById("roster-output").addEventListener("change", editAction);
-document.getElementById("roster-output").addEventListener("input", e => {
-  if (e.target.dataset && e.target.dataset.act === "loadout") editAction(e);
-});
+};
+// Saved lists, list view and editor work in both panels.
+for (const panel of ["roster-output", "lists-output"]) {
+  const el = document.getElementById(panel);
+  el.addEventListener("click", () => { listOut = el; }, true);   // act where the user is
+  el.addEventListener("click", savedListsClick);
+  el.addEventListener("click", editorClick);
+  el.addEventListener("change", e => { if (!editSetupChange(e)) editAction(e); });
+  el.addEventListener("input", e => {
+    if (e.target.dataset && e.target.dataset.act === "loadout") editAction(e);
+  });
+}
 
 async function saveEdit() {
   const r = editState.result;
@@ -1934,6 +2052,7 @@ document.getElementById("save-meta-btn").addEventListener("click", async () => {
 document.getElementById("generate-btn").addEventListener("click", async () => {
   const btn = document.getElementById("generate-btn");
   const out = document.getElementById("roster-output");
+  listOut = out;
   btn.disabled = true;
   btn.textContent = "⏳ Analyzing matchup & building roster...";
   out.innerHTML = `<div style="text-align:center; padding:50px; color:var(--muted);">Evaluating 11th-edition meta synergies, wargear & enhancements...</div>`;
@@ -2052,6 +2171,52 @@ document.getElementById("new-army-form").addEventListener("submit", async e => {
   } catch (err) {
     error.textContent = err.message;
   }
+});
+
+// --- Moving a collection to another army with the same models ------------------
+document.getElementById("move-army-btn").addEventListener("click", async () => {
+  const source = document.getElementById("faction-select").value;
+  const f = allFactions.find(x => x.id === source) || {};
+  const targets = await (await fetch("/api/inventory/move-targets/" + encodeURIComponent(source))).json();
+  const select = document.getElementById("move-target");
+  select.innerHTML = targets.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  document.getElementById("move-error").textContent = targets.length ? "" :
+    "No other army uses these models yet. Create one with “+ New army” (e.g. a successor chapter), then move.";
+  document.getElementById("move-note").textContent =
+    `All ${f.total_models || 0} models of ${f.name || source} (counts, glued loadouts, notes, stars) move over and are `
+    + "added to what the other army already has. Units the other army can't field stay here.";
+  document.getElementById("move-dialog").showModal();
+});
+
+document.getElementById("move-cancel").addEventListener("click", () => document.getElementById("move-dialog").close());
+
+document.getElementById("move-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const source = document.getElementById("faction-select").value;
+  const target = document.getElementById("move-target").value;
+  if (!target) return;
+  const res = await fetch("/api/inventory/move", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source, target, notebook: document.getElementById("move-notebook").checked }),
+  });
+  const out = await readJson(res);
+  if (!res.ok) {
+    document.getElementById("move-error").textContent = out.detail || res.statusText;
+    return;
+  }
+  document.getElementById("move-dialog").close();
+  await populateFactionDropdowns(true);
+  const sel = document.getElementById("faction-select");
+  sel.value = target;
+  rememberField("faction-select");
+  currentFaction = target;
+  await loadUnits(target);
+  updateArmyButtons();
+  const targetName = (allFactions.find(x => x.id === target) || {}).name || target;
+  alert(`Moved ${out.units} units (${out.models} models) to ${targetName}`
+    + (out.notebook ? ", with the hobby notebook" : "")
+    + (out.stayed.length ? `.\nStayed behind (not allowed there): ${out.stayed.join(", ")}` : ".")
+    + "\nThe state before the move is kept as a snapshot in ⚙️ Data, in case you want it back.");
 });
 
 document.getElementById("delete-army-btn").addEventListener("click", async () => {

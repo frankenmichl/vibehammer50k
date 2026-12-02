@@ -527,7 +527,39 @@ details.form-section[open] > summary {
   margin-bottom: 4px;
 }
 
+/* --- Lists tab ------------------------------------------------------------------ */
+.lists-toolbar {
+  align-items: center;
+}
+
+.lists-toolbar select {
+  flex: 1;
+  min-width: 200px;
+}
+
+.lists-toolbar .primary-btn {
+  width: auto;
+  margin: 0;
+  padding: 10px 16px;
+}
+
 /* --- List editor ---------------------------------------------------------------- */
+.edit-setup {
+  background: var(--row);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 14px 12px;
+  margin-bottom: 12px;
+}
+
+.edit-setup .edit-field small {
+  margin-left: 6px;
+}
+
+.edit-points input {
+  max-width: 8rem;
+}
+
 .edit-status {
   font-size: 0.9rem;
   margin-top: 4px;
@@ -973,7 +1005,7 @@ details.notebook > summary small {
 }
 
 /* --- New army dialog ---------------------------------------------------------- */
-dialog#new-army-dialog {
+dialog#new-army-dialog, dialog.small-dialog {
   background: var(--card);
   color: var(--text);
   border: 1px solid var(--border);
@@ -982,11 +1014,11 @@ dialog#new-army-dialog {
   width: min(420px, calc(100vw - 40px));
 }
 
-dialog#new-army-dialog::backdrop {
+dialog#new-army-dialog::backdrop, dialog.small-dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
 
-dialog#new-army-dialog h3 {
+dialog#new-army-dialog h3, dialog.small-dialog h3 {
   margin: 0 0 6px;
 }
 
