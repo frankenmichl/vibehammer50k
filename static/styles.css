@@ -1544,6 +1544,20 @@ button.chip:disabled {
 }
 
 /* --- Generated list as cards ------------------------------------------------- */
+h3.roster-section {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 18px 0 8px;
+}
+
+h3.roster-section small {
+  font-weight: 400;
+  margin-left: 4px;
+}
+
 .roster-cards {
   display: grid;
   grid-template-columns: 1fr;

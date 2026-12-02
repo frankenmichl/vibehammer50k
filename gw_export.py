@@ -11,11 +11,9 @@ import re
 from contextlib import closing
 
 import database
-from factions import dataset, label, rules_faction, unit_faction, wargear_names
+from factions import SECTION_ORDER, dataset, label, rules_faction, section_of, unit_faction, wargear_names
 from list_import import _languages
 
-SECTION_ORDER = ["ATTACHED UNITS", "CHARACTERS", "BATTLELINE", "DEDICATED TRANSPORTS",
-                 "FORTIFICATIONS", "OTHER DATASHEETS"]
 BATTLE_SIZE_NAMES = {"incursion": "Incursion", "strike-force": "Strike Force", "onslaught": "Onslaught",
                      "combat-patrol": "Combat Patrol"}
 
@@ -60,16 +58,7 @@ def _sort_key(name: str) -> str:
 
 
 def _section(keywords: str) -> str:
-    kws = {k.strip().lower() for k in (keywords or "").split(",")}
-    if "character" in kws:
-        return "CHARACTERS"
-    if "battleline" in kws:
-        return "BATTLELINE"
-    if "dedicated transport" in kws:
-        return "DEDICATED TRANSPORTS"
-    if "fortification" in kws:
-        return "FORTIFICATIONS"
-    return "OTHER DATASHEETS"
+    return section_of(keywords)
 
 
 def _unit_info(faction_id: str, unit_ids: set[str]) -> dict[str, dict]:

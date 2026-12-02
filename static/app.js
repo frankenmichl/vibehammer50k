@@ -1147,7 +1147,9 @@ async function openSavedList(id) {
     inventory_mode: entry.inventory_mode || "shopping",
   };
   currentSaved = { id: entry.id, name: entry.name, pinned: entry.pinned, created: entry.created };
-  renderRoster({ ...entry.result, explanation: entry.explanation }, out);
+  const result = { ...entry.result, explanation: entry.explanation };
+  await addSections(result, entry.faction_id);
+  renderRoster(result, out);
 }
 
 async function updateSavedList(changes) {
@@ -1310,6 +1312,23 @@ const savedListsClick = async e => {
     showSavedLists();
   }
 };
+
+// Lists saved before units carried their section: work it out from the keywords.
+async function addSections(result, factionId) {
+  if ((result.units || []).every(u => u.section)) return;
+  try {
+    const opts = await editorOptions(factionId);
+    (result.units || []).forEach(u => {
+      if (u.section) return;
+      const kws = ((opts.units[u.unit_id] || {}).keywords || "").toLowerCase().split(",").map(k => k.trim());
+      u.section = kws.includes("character") ? "CHARACTERS" : kws.includes("battleline") ? "BATTLELINE"
+        : kws.includes("dedicated transport") ? "DEDICATED TRANSPORTS"
+        : kws.includes("fortification") ? "FORTIFICATIONS" : "OTHER DATASHEETS";
+    });
+  } catch {
+    // shown unsorted then
+  }
+}
 
 // --- 📱 Entering the list in the official GW app -------------------------------------
 // The list in the app's order and wording, as a checklist to tick off while typing it
@@ -1868,9 +1887,21 @@ function renderRoster(data, out) {
     html += `<div class="gameplan"><div class="gameplan-title">🗺️ Game plan</div>${esc(data.strategy)}</div>`;
   }
 
-  html += `<div class="roster-cards">`;
-  (data.units || []).forEach((u, i) => { html += rosterCardHtml(u, i); });
-  html += `</div>`;
+  // Same order as the GW app: characters (incl. Epic Heroes) first, then battleline,
+  // transports, fortifications, other datasheets; alphabetical within a section.
+  // Cards keep their index in the list (explanations refer to it).
+  const order = ["CHARACTERS", "BATTLELINE", "DEDICATED TRANSPORTS", "FORTIFICATIONS", "OTHER DATASHEETS"];
+  const titles = { CHARACTERS: "Characters", BATTLELINE: "Battleline", "DEDICATED TRANSPORTS": "Dedicated Transports",
+                   FORTIFICATIONS: "Fortifications", "OTHER DATASHEETS": "Other Datasheets" };
+  const byName = (a, b) => a.u.name.replace("’", "'").localeCompare(b.u.name.replace("’", "'"));
+  const indexed = (data.units || []).map((u, i) => ({ u, i, section: u.section || "OTHER DATASHEETS" }));
+  const known = indexed.some(x => x.u.section);
+  for (const section of known ? order : ["ALL"]) {
+    const items = known ? indexed.filter(x => x.section === section).sort(byName) : indexed;
+    if (!items.length) continue;
+    if (known) html += `<h3 class="roster-section">${titles[section]} <small>${items.length}</small></h3>`;
+    html += `<div class="roster-cards">${items.map(x => rosterCardHtml(x.u, x.i)).join("")}</div>`;
+  }
 
   if (data.gaps && data.gaps.length > 0) {
     html += `<div class="gap-box"><strong>🛠️ Hobby & Shopping Checklist:</strong><ul style="margin:8px 0 0 0; padding-left:20px; font-size:0.9rem;">`;

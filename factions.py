@@ -77,6 +77,25 @@ def wargear_names() -> dict[str, str]:
         return {}
 
 
+# The GW app's sections, in its order (attached units come first only in its export).
+SECTION_ORDER = ["ATTACHED UNITS", "CHARACTERS", "BATTLELINE", "DEDICATED TRANSPORTS",
+                 "FORTIFICATIONS", "OTHER DATASHEETS"]
+
+
+def section_of(keywords: str) -> str:
+    """The app's section for a unit, from its keywords (Epic Heroes are characters)."""
+    kws = {k.strip().lower() for k in (keywords or "").split(",")}
+    if "character" in kws:
+        return "CHARACTERS"
+    if "battleline" in kws:
+        return "BATTLELINE"
+    if "dedicated transport" in kws:
+        return "DEDICATED TRANSPORTS"
+    if "fortification" in kws:
+        return "FORTIFICATIONS"
+    return "OTHER DATASHEETS"
+
+
 def name_of(faction_id: str) -> str:
     custom = custom_factions().get(faction_id)
     if custom:

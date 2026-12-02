@@ -11,7 +11,7 @@ from database import (
     fetch_leader_attachments,
     fetch_units_for_faction,
 )
-from factions import allows_unit, dataset, label, rules_faction, unit_faction
+from factions import allows_unit, dataset, label, rules_faction, section_of, unit_faction
 from wargear import options_line
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
@@ -837,6 +837,8 @@ class ArmyContext:
             for u in units:
                 u["core"] = u["unit_id"] in core_ids
                 u["meta_rank"] = meta_rank.get(u["name"])
+                # The GW app's section, so lists show characters first like the app.
+                u["section"] = section_of((unit_lookup.get(u["unit_id"]) or {}).get("keywords", ""))
             stock_status(result)
             dets = " + ".join(d["name"] for d in result.get("detachments", []))
             result["detachment_meta_rank"] = preferred_dets.index(dets) + 1 if dets in preferred_dets else None

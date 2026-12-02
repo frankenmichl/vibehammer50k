@@ -78,3 +78,12 @@ def test_editor_hints_for_people_not_models(client):
     assert data["errors"] == ["Pick at least one detachment above.", "The list is still empty: add units with ＋ Add unit."]
     data = check(client, {"detachments": [], "units": [{"unit_id": "overlord", "models": 1, "is_warlord": True}]})
     assert "Pick at least one detachment above." in data["errors"]
+
+
+def test_units_carry_their_app_section(client):
+    data = check(client, valid_necrons())
+    sections = {u["unit_id"]: u["section"] for u in data["units"]}
+    assert sections["overlord"] == "CHARACTERS" and sections["technomancer"] == "CHARACTERS"
+    assert sections["necron-warriors"] == "BATTLELINE"
+    assert sections["ghost-ark"] == "DEDICATED TRANSPORTS"
+    assert sections["monolith"] == "OTHER DATASHEETS"
