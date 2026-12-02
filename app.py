@@ -8,7 +8,8 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
+from config import (DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_URL,
+                    LOCK_LLM_URLS, STATIC_DIR)
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
                       fetch_units_for_faction)
 from inventory import (add_custom_faction, delete_custom_faction, get_faction_model_counts, get_notebook,
@@ -215,10 +216,30 @@ def api_save_meta(faction_id: str, req: MetaUpdateRequest):
     return {"status": "ok"}
 
 
+def llm_url(provider: str, url: str) -> str:
+    """The LLM server to talk to. With VIBEHAMMER_LOCK_LLM_URLS the browser's
+    choice is ignored, so nobody can make the server fetch arbitrary URLs."""
+    if LOCK_LLM_URLS or not url:
+        return DEFAULT_OPENAI_URL if provider == "openai" else DEFAULT_OLLAMA_URL
+    return url
+
+
+@app.get("/api/config")
+def api_config():
+    """Defaults for the UI, set by the server's environment."""
+    return {
+        "ollama_url": DEFAULT_OLLAMA_URL,
+        "ollama_model": DEFAULT_OLLAMA_MODEL,
+        "openai_url": DEFAULT_OPENAI_URL,
+        "claude_model": DEFAULT_CLAUDE_MODEL,
+        "llm_urls_locked": LOCK_LLM_URLS,
+    }
+
+
 @app.get("/api/llm/models")
 async def api_llm_models(provider: str = "ollama", url: str = DEFAULT_OLLAMA_URL):
     try:
-        return await list_models(provider, url)
+        return await list_models(provider, llm_url(provider, url))
     except LLMError as e:
         fallback = CLAUDE_SUGGESTED_MODELS if provider == "anthropic" else []
         return {"error": str(e), "models": fallback}
@@ -233,7 +254,7 @@ async def api_ollama_models(ollama_url: str = DEFAULT_OLLAMA_URL):
 async def api_generate(req: GenerateRequest):
     return await generate_army_list(
         provider=req.provider,
-        llm_url=req.ollama_url,
+        llm_url=llm_url(req.provider, req.ollama_url),
         model=req.model,
         faction_id=req.faction_id,
         opponent_faction=req.opponent_faction,
@@ -256,7 +277,7 @@ async def api_generate_stream(req: GenerateRequest):
     async def run():
         try:
             result = await generate_army_list(
-                provider=req.provider, llm_url=req.ollama_url, model=req.model,
+                provider=req.provider, llm_url=llm_url(req.provider, req.ollama_url), model=req.model,
                 faction_id=req.faction_id, opponent_faction=req.opponent_faction,
                 opponent_notes=req.opponent_notes, points_limit=req.points_limit,
                 inventory_mode=req.inventory_mode, think=req.think, progress=queue.put_nowait,
@@ -330,7 +351,8 @@ class ExplainRequest(BaseModel):
 @app.post("/api/explain")
 async def api_explain(req: ExplainRequest):
     return await explain_army_list(
-        req.provider, req.ollama_url, req.model, req.faction_id, req.opponent_faction, req.roster, req.think,
+        req.provider, llm_url(req.provider, req.ollama_url), req.model, req.faction_id, req.opponent_faction,
+        req.roster, req.think,
     )
 
 

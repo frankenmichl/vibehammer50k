@@ -1,10 +1,14 @@
+import config
 from config import META_PATH
 from storage import json_lock, read_json, write_json_atomic
 
 
 def load_meta_guides() -> dict:
+    """The player's meta briefing, or the one shipped with the app until they save their own."""
     with json_lock:
-        return read_json(META_PATH, {})
+        if META_PATH.exists() or META_PATH == config.DEFAULT_META_PATH:
+            return read_json(META_PATH, {})
+        return read_json(config.DEFAULT_META_PATH, {})
 
 
 def get_faction_meta(faction_id: str) -> dict:

@@ -355,8 +355,37 @@ async function populateFactionDropdowns(keepSelection = false) {
   }
 }
 
+// Defaults from the server's environment (OLLAMA_URL, OPENAI_BASE_URL, ...).
+// With VIBEHAMMER_LOCK_LLM_URLS the server decides where the AI runs.
+async function applyServerConfig() {
+  let cfg;
+  try {
+    cfg = await (await fetch("/api/config")).json();
+  } catch {
+    return;
+  }
+  const urls = { "ollama-url": cfg.ollama_url, "openai-url": cfg.openai_url };
+  Object.entries(urls).forEach(([id, url]) => {
+    const el = document.getElementById(id);
+    if (url) el.value = url;
+    if (cfg.llm_urls_locked) {
+      el.readOnly = true;
+      el.title = "Set by the server (VIBEHAMMER_LOCK_LLM_URLS)";
+      el.dataset.locked = "1";
+    }
+  });
+  const model = document.getElementById("ollama-model");
+  if (cfg.ollama_model && ![...model.options].some(o => o.value === cfg.ollama_model)) {
+    model.add(new Option(cfg.ollama_model, cfg.ollama_model), 0);
+    model.value = cfg.ollama_model;
+  }
+}
+
 async function init() {
-  ["llm-provider", "ollama-url", "openai-url", "ollama-think", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
+  await applyServerConfig();
+  ["llm-provider", "ollama-think", "inventory-mode", "opponent-notes", "points-limit"].forEach(restoreField);
+  // Remembered server URLs only where the server allows choosing them.
+  ["ollama-url", "openai-url"].forEach(id => { if (!document.getElementById(id).dataset.locked) restoreField(id); });
   await populateFactionDropdowns(false);
   ["faction-select", "builder-faction", "opponent-faction"].forEach(restoreField);
   const sel = document.getElementById("faction-select");

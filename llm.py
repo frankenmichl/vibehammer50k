@@ -12,7 +12,7 @@ import re
 import anthropic
 import httpx
 
-from config import DEFAULT_CLAUDE_MODEL
+from config import DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_URL
 
 PROVIDERS = ("ollama", "anthropic", "openai")
 
@@ -199,16 +199,20 @@ async def claude_models() -> list[str]:
 
 # --- OpenAI-compatible ----------------------------------------------------------
 
-def _openai_headers() -> dict:
+def _openai_headers(url: str) -> dict:
+    """The API key goes only to the configured OpenAI-compatible server
+    (OPENAI_BASE_URL), never to an address someone typed into the browser."""
     key = os.environ.get("OPENAI_API_KEY")
-    return {"Authorization": f"Bearer {key}"} if key else {}
+    if not key or url.rstrip("/") != DEFAULT_OPENAI_URL:
+        return {}
+    return {"Authorization": f"Bearer {key}"}
 
 
 class OpenAIChat:
     def __init__(self, url: str, model: str, think: bool):
         self.url = f"{url.rstrip('/')}/chat/completions"
         self.model = model
-        self.client = httpx.AsyncClient(timeout=LLM_TIMEOUT, headers=_openai_headers())
+        self.client = httpx.AsyncClient(timeout=LLM_TIMEOUT, headers=_openai_headers(url))
 
     async def __aenter__(self):
         return self
@@ -252,7 +256,7 @@ class OpenAIChat:
 
 
 async def openai_models(url: str) -> list[str]:
-    async with httpx.AsyncClient(timeout=5.0, headers=_openai_headers()) as client:
+    async with httpx.AsyncClient(timeout=5.0, headers=_openai_headers(url)) as client:
         res = await client.get(f"{url.rstrip('/')}/models")
         res.raise_for_status()
         return sorted(m["id"] for m in res.json().get("data", []))
