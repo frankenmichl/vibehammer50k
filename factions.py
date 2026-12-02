@@ -1,13 +1,27 @@
-"""Factions and Space Marine chapters.
+"""Factions, Space Marine chapters and the player's own armies.
 
 wh40kdc models a chapter (Blood Angels, Space Wolves, ...) as its own faction
 with Adeptus Astartes as parent: the chapter has its own detachment list (the
 generic ones plus its own), but every unit lives under Adeptus Astartes, with
 chapter-only units marked (restricted_to = "Blood Angels"). The rules engine
-validates a list under the chapter's id. The collection and the meta briefing
-are shared with the parent.
+validates a list under the chapter's id.
+
+Players can add their own armies based on any faction or chapter, e.g. a
+successor chapter "Flesh Tearers" on Blood Angels, or a second Necron army.
+An own army plays with its base's units, detachments and rules but keeps its
+own collection (and, if saved, its own meta briefing). Own armies are stored
+in inventory.json under "custom_factions": {id: {"name": ..., "base": ...}}.
+
+Three ids matter for any faction:
+- the faction id itself: collection (inventory) and meta briefing
+- rules_faction(): detachments, enhancements, the rules engine (base for own armies)
+- unit_faction(): where its units live in the data (Adeptus Astartes for chapters)
 """
+import os
+import re
 from functools import lru_cache
+
+CUSTOM_PREFIX = "custom-"
 
 
 @lru_cache(maxsize=1)
@@ -25,7 +39,38 @@ def _factions() -> dict[str, dict]:
         return {}
 
 
+_custom_cache: dict = {"key": None, "data": {}}
+
+
+def custom_factions() -> dict[str, dict]:
+    """The player's own armies, re-read only when inventory.json changes."""
+    import inventory
+
+    path = inventory.INVENTORY_PATH
+    try:
+        stat = os.stat(path)
+        key = (str(path), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return {}
+    if _custom_cache["key"] != key:
+        _custom_cache["data"] = inventory.load_inventory().get("custom_factions", {})
+        _custom_cache["key"] = key
+    return _custom_cache["data"]
+
+
+def is_custom(faction_id: str) -> bool:
+    return faction_id in custom_factions()
+
+
+def base_of(faction_id: str) -> str | None:
+    """The faction or chapter an own army is based on, else None."""
+    return custom_factions().get(faction_id, {}).get("base")
+
+
 def name_of(faction_id: str) -> str:
+    custom = custom_factions().get(faction_id)
+    if custom:
+        return custom["name"]
     return _factions().get(faction_id, {}).get("name") or faction_id
 
 
@@ -34,9 +79,20 @@ def parent_of(faction_id: str) -> str | None:
     return _factions().get(faction_id, {}).get("parent")
 
 
+def rules_faction(faction_id: str) -> str:
+    """Whose detachments and rules apply: the base for own armies."""
+    return base_of(faction_id) or faction_id
+
+
 def unit_faction(faction_id: str) -> str:
-    """Where a faction's units, collection and meta live: the parent for chapters."""
-    return parent_of(faction_id) or faction_id
+    """Where a faction's units live in the data: Adeptus Astartes for chapters."""
+    rules = rules_faction(faction_id)
+    return parent_of(rules) or rules
+
+
+def group_of(faction_id: str) -> str:
+    """The top-level faction it is listed under ("blood-angels" -> "adeptus-astartes")."""
+    return unit_faction(faction_id)
 
 
 def chapters_of(faction_id: str) -> list[str]:
@@ -44,5 +100,33 @@ def chapters_of(faction_id: str) -> list[str]:
 
 
 def allows_unit(faction_id: str, restricted_to: str) -> bool:
-    """Chapter-only units are open to that chapter only; others to everyone."""
-    return not restricted_to or (parent_of(faction_id) is not None and restricted_to == name_of(faction_id))
+    """Chapter-only units are open to that chapter (and armies based on it) only."""
+    if not restricted_to:
+        return True
+    rules = rules_faction(faction_id)
+    return parent_of(rules) is not None and restricted_to == name_of(rules)
+
+
+def is_chapter_army(faction_id: str) -> bool:
+    """A chapter, or an own army based on one."""
+    return parent_of(rules_faction(faction_id)) is not None
+
+
+def label(faction_id: str) -> str:
+    """"Flesh Tearers (Blood Angels)" for own armies, else the plain name."""
+    base = base_of(faction_id)
+    return f"{name_of(faction_id)} ({name_of(base)})" if base else name_of(faction_id)
+
+
+def new_custom_id(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "army"
+    taken = set(custom_factions()) | set(_factions())
+    candidate, n = f"{CUSTOM_PREFIX}{slug}", 2
+    while candidate in taken:
+        candidate, n = f"{CUSTOM_PREFIX}{slug}-{n}", n + 1
+    return candidate
+
+
+def known_base(faction_id: str) -> bool:
+    """Own armies can be based on any real faction or chapter (not on another own army)."""
+    return faction_id in _factions()

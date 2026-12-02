@@ -117,3 +117,20 @@ def update_unit_inventory(
         f_entry["units"] = units_list
         save_inventory(inv)
     return total
+
+
+def add_custom_faction(faction_id: str, name: str, base: str) -> None:
+    """Store an own army ("Flesh Tearers" based on "blood-angels")."""
+    with json_lock:
+        inv = load_inventory()
+        inv.setdefault("custom_factions", {})[faction_id] = {"name": name, "base": base}
+        save_inventory(inv)
+
+
+def delete_custom_faction(faction_id: str) -> None:
+    """Remove an own army together with its collection."""
+    with json_lock:
+        inv = load_inventory()
+        inv.get("custom_factions", {}).pop(faction_id, None)
+        inv.get("factions", {}).pop(faction_id, None)
+        save_inventory(inv)

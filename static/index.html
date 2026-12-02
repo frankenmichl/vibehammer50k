@@ -32,6 +32,8 @@
       <select id="faction-select"></select>
       <input type="text" id="search-input" placeholder="Search unit or keyword (e.g. Terminator, Vehicle)...">
       <button class="toggle-owned" id="filter-owned-btn">Owned Only (Hide 0)</button>
+      <button class="toggle-owned" id="new-army-btn" title="Your own army based on any faction or chapter, e.g. a successor chapter or a second army">+ New army</button>
+      <button class="toggle-owned danger" id="delete-army-btn" hidden>Delete army</button>
     </div>
 
     <div class="stats-bar">
@@ -162,6 +164,27 @@
     </div>
   </div>
 </div>
+
+<dialog id="new-army-dialog">
+  <form method="dialog" id="new-army-form">
+    <h3>New army</h3>
+    <p class="dialog-note">Plays with the rules, units and detachments of its base, keeps its own collection.
+      E.g. a successor chapter, or a second army of the same faction.</p>
+    <div class="form-group">
+      <label for="new-army-name">Name</label>
+      <input type="text" id="new-army-name" required maxlength="60" placeholder="e.g. Flesh Tearers">
+    </div>
+    <div class="form-group">
+      <label for="new-army-base">Based on</label>
+      <select id="new-army-base"></select>
+    </div>
+    <div id="new-army-error" class="dialog-error"></div>
+    <div class="dialog-buttons">
+      <button type="button" class="copy-btn" id="new-army-cancel">Cancel</button>
+      <button type="submit" class="primary-btn" id="new-army-create">Create</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="/static/app.js"></script>
 </body>

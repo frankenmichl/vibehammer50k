@@ -8,13 +8,16 @@ def load_meta_guides() -> dict:
 
 
 def get_faction_meta(faction_id: str) -> dict:
-    """A faction's meta briefing; a Space Marine chapter without its own falls
-    back to the Adeptus Astartes one."""
-    from factions import parent_of
+    """A faction's meta briefing; an own army without its own falls back to its
+    base, a Space Marine chapter to the Adeptus Astartes one."""
+    from factions import parent_of, rules_faction
 
     guides = load_meta_guides()
-    if faction_id not in guides and parent_of(faction_id) in guides:
-        faction_id = parent_of(faction_id)
+    # Own armies fall back to their base, chapters to Adeptus Astartes.
+    for candidate in (faction_id, rules_faction(faction_id), parent_of(rules_faction(faction_id))):
+        if candidate in guides:
+            faction_id = candidate
+            break
     return guides.get(
         faction_id,
         {

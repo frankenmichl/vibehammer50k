@@ -10,8 +10,10 @@ from pydantic import BaseModel, Field
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
                       fetch_units_for_faction)
-from inventory import get_faction_model_counts, load_inventory, unit_builds, update_unit_inventory
-from factions import allows_unit, chapters_of, name_of, parent_of, unit_faction
+from inventory import (add_custom_faction, delete_custom_faction, get_faction_model_counts, load_inventory,
+                       unit_builds, update_unit_inventory)
+from factions import (allows_unit, base_of, chapters_of, custom_factions, group_of, is_chapter_army, is_custom,
+                      known_base, name_of, new_custom_id, rules_faction, unit_faction)
 from list_builder import explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, save_faction_meta
@@ -73,14 +75,22 @@ def serve_index():
 
 @app.get("/api/factions")
 def api_factions():
-    """Factions with display names, most-collected first; Space Marine chapters
-    follow Adeptus Astartes (they share its collection)."""
+    """Factions with display names, most-collected first. Space Marine chapters
+    and the player's own armies follow the faction they belong to; each has its
+    own collection."""
     inv = load_inventory()
     counts = get_faction_model_counts(inv)
 
     def entry(f_id, parent=None):
-        total = counts.get(parent or f_id, 0)
-        return {"id": f_id, "name": name_of(f_id), "parent": parent, "total_models": total, "has_models": total > 0}
+        total = counts.get(f_id, 0)
+        base = base_of(f_id)
+        return {"id": f_id, "name": name_of(f_id), "parent": parent, "base": base,
+                "base_name": name_of(base) if base else None, "custom": base is not None,
+                "total_models": total, "has_models": total > 0}
+
+    own_by_group: dict[str, list[str]] = {}
+    for f_id in sorted(custom_factions(), key=name_of):
+        own_by_group.setdefault(group_of(f_id), []).append(f_id)
 
     top = sorted((entry(f) for f in fetch_all_faction_ids()),
                  key=lambda x: (not x["has_models"], -x["total_models"], x["id"]))
@@ -88,16 +98,45 @@ def api_factions():
     for f in top:
         result.append(f)
         result.extend(entry(c, f["id"]) for c in chapters_of(f["id"]))
+        result.extend(entry(c, f["id"]) for c in own_by_group.get(f["id"], []))
     return result
+
+
+class CustomFactionRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    base: str
+
+
+@app.post("/api/custom-factions")
+def api_add_custom_faction(req: CustomFactionRequest):
+    """An own army based on any faction or chapter, e.g. a successor chapter."""
+    name = req.name.strip()
+    playable = set(fetch_all_faction_ids())
+    if not known_base(req.base) or unit_faction(req.base) not in playable:
+        raise HTTPException(status_code=400, detail=f"Can't base an army on '{req.base}'.")
+    if not name or any(name_of(f).lower() == name.lower() for f in [*custom_factions(), *playable]):
+        raise HTTPException(status_code=400, detail=f"An army called '{name}' already exists.")
+    f_id = new_custom_id(name)
+    add_custom_faction(f_id, name, req.base)
+    return {"id": f_id, "name": name, "base": req.base}
+
+
+@app.delete("/api/custom-factions/{faction_id}")
+def api_delete_custom_faction(faction_id: str):
+    if not is_custom(faction_id):
+        raise HTTPException(status_code=404, detail="Only your own armies can be deleted.")
+    delete_custom_faction(faction_id)
+    return {"status": "deleted"}
 
 
 @app.get("/api/units/{faction_id}")
 def api_units(faction_id: str):
-    # A chapter shows the Astartes collection, without other chapters' units.
+    # A chapter offers the Astartes units, without other chapters' units,
+    # and keeps its own collection.
     db_units = [u for u in fetch_units_for_faction(unit_faction(faction_id))
-                if parent_of(faction_id) is None or allows_unit(faction_id, u["restricted_to"])]
+                if not is_chapter_army(faction_id) or allows_unit(faction_id, u["restricted_to"])]
     inv = load_inventory()
-    saved_units = inv.get("factions", {}).get(unit_faction(faction_id), {}).get("units", [])
+    saved_units = inv.get("factions", {}).get(faction_id, {}).get("units", [])
     inv_map = {u["unit_id"]: u for u in saved_units}
 
     result = []
@@ -119,7 +158,7 @@ def api_units(faction_id: str):
             "points": pts_display,
             "weapon_names": u["weapon_names"],
             # Within its own chapter a chapter unit is an ordinary unit.
-            "restricted_to": "" if parent_of(faction_id) else u["restricted_to"],
+            "restricted_to": "" if is_chapter_army(faction_id) else u["restricted_to"],
             "battle_ready": models.get("battle_ready", 0),
             "built": models.get("built", 0),
             "owned": models.get("owned", 0),
@@ -133,7 +172,7 @@ def api_units(faction_id: str):
 @app.post("/api/inventory/update")
 def api_update_inventory(req: UpdateInventoryRequest):
     total = update_unit_inventory(
-        unit_faction(req.faction_id),  # chapters share the Astartes collection
+        req.faction_id,
         req.unit_id,
         req.unit_name,
         req.battle_ready,
@@ -231,7 +270,7 @@ async def api_generate_stream(req: GenerateRequest):
 def api_detachments(faction_id: str):
     """Everything the army-setup picker needs: battle sizes, the faction's
     detachments with DP and Force Dispositions, and the meta's proven line-ups."""
-    detachments = fetch_detachments_for_faction(faction_id)
+    detachments = fetch_detachments_for_faction(rules_faction(faction_id))
     by_name = {d["name"]: d for d in detachments}
     presets = []
     for rank, line in enumerate(get_faction_meta(faction_id).get("preferred_detachments", []), start=1):

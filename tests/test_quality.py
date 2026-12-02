@@ -87,7 +87,7 @@ def test_explain_after_the_fact(client, fake_ollama):
     assert data["weaknesses"] == ["Little anti-tank"]
     prompt = requests[0]["messages"][1]["content"]
     assert "0. 1x Overlord" in prompt and "Warlord" in prompt and "leads Necron Warriors" in prompt
-    assert "Opponent: orks" in prompt
+    assert "Opponent: Orks" in prompt
 
 
 def test_explain_falls_back_to_plain_text(client, fake_ollama):

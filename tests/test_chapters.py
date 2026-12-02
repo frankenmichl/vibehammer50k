@@ -22,7 +22,7 @@ def test_chapters_follow_their_parent_in_the_faction_list(client):
     assert next(f for f in factions if f["id"] == "blood-angels")["name"] == "Blood Angels"
 
 
-def test_chapter_units_hide_other_chapters_and_share_the_collection(client):
+def test_each_chapter_has_its_own_collection(client):
     r = client.post("/api/inventory/update", json={"faction_id": "blood-angels", "unit_id": "captain",
                                                     "unit_name": "Captain", "battle_ready": 1, "built": 0, "owned": 0})
     assert r.status_code == 200
@@ -30,10 +30,14 @@ def test_chapter_units_hide_other_chapters_and_share_the_collection(client):
     assert "sanguinary-guard" in units and units["sanguinary-guard"]["restricted_to"] == ""
     assert "logan-grimnar" not in units                      # Space Wolves only
     assert units["captain"]["battle_ready"] == 1
-    # stored once, under Adeptus Astartes, visible from there too
+    # Ultramarines and plain Adeptus Astartes are separate armies
+    ultramarines = {u["unit_id"]: u for u in client.get("/api/units/ultramarines").json()}
+    assert ultramarines["captain"]["battle_ready"] == 0
     astartes = {u["unit_id"]: u for u in client.get("/api/units/adeptus-astartes").json()}
-    assert astartes["captain"]["battle_ready"] == 1
+    assert astartes["captain"]["battle_ready"] == 0
     assert astartes["sanguinary-guard"]["restricted_to"] == "Blood Angels"
+    counts = {f["id"]: f["total_models"] for f in client.get("/api/factions").json()}
+    assert counts["blood-angels"] == 1 and counts["adeptus-astartes"] == 0
 
 
 def test_chapter_detachments_include_their_own(client):
@@ -62,3 +66,16 @@ def test_chapter_unit_outside_its_chapter_is_not_offered(client, fake_ollama):
 def test_datasheets_for_a_chapter(client):
     data = client.get("/api/datasheets/blood-angels", params={"units": "sanguinary-guard,captain"}).json()
     assert set(data) == {"sanguinary-guard", "captain"}
+
+
+def test_generate_uses_the_chapters_own_collection(client, fake_ollama):
+    client.post("/api/inventory/update", json={"faction_id": "blood-angels", "unit_id": "captain",
+                                                "unit_name": "Captain", "battle_ready": 1, "built": 0, "owned": 0})
+    client.post("/api/inventory/update", json={"faction_id": "blood-angels", "unit_id": "intercessor-squad",
+                                                "unit_name": "Intercessor Squad", "battle_ready": 10, "built": 0, "owned": 0})
+    requests = fake_ollama(["{}"] * 4)
+    client.post("/api/generate", json={**BA, "inventory_mode": "battle_ready"})
+    user = requests[0]["messages"][1]["content"]
+    assert "ID: captain" in user and "ID: intercessor-squad" in user
+    r = client.post("/api/generate", json={**BA, "faction_id": "ultramarines", "inventory_mode": "battle_ready"})
+    assert r.status_code == 400                                # Ultramarines own nothing

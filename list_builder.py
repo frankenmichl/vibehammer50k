@@ -11,7 +11,7 @@ from database import (
     fetch_leader_attachments,
     fetch_units_for_faction,
 )
-from factions import allows_unit, dataset, unit_faction
+from factions import allows_unit, dataset, label, rules_faction, unit_faction
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, load_inventory, models_for_loadout, unit_builds
@@ -633,13 +633,16 @@ async def generate_army_list(
     if inventory_mode not in INVENTORY_MODES:
         raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
 
-    # A chapter (Blood Angels...) uses the Astartes units, collection and meta,
-    # but its own detachments, and the rules engine checks it as that chapter.
+    # A chapter (Blood Angels...) uses the Astartes units and meta but its own
+    # detachments and collection, and the rules engine checks it as that chapter.
     units = fetch_units_for_faction(unit_faction(faction_id))
     if not units:
         raise HTTPException(status_code=404, detail="No units found for this faction.")
-    detachments = fetch_detachments_for_faction(faction_id)
-    enhancements = fetch_enhancements_for_faction(faction_id)
+    # Own armies play with their base's detachments and rules, but keep their
+    # own collection and (if saved) meta briefing.
+    rules_id = rules_faction(faction_id)
+    detachments = fetch_detachments_for_faction(rules_id)
+    enhancements = fetch_enhancements_for_faction(rules_id)
 
     # The player may fix the detachments (and Force Disposition) instead of
     # letting the model pick: then the model only sees those, and they are enforced.
@@ -648,7 +651,7 @@ async def generate_army_list(
         by_name = {d["name"]: d for d in detachments}
         unknown = [n for n in detachment_choice if n not in by_name]
         if unknown:
-            raise HTTPException(status_code=400, detail=f"Unknown detachment(s) for {faction_id}: {', '.join(unknown)}.")
+            raise HTTPException(status_code=400, detail=f"Unknown detachment(s) for {label(faction_id)}: {', '.join(unknown)}.")
         chosen = [by_name[n] for n in dict.fromkeys(detachment_choice)]
         dp = sum(d["detachment_points"] or 0 for d in chosen)
         budget = detachment_budget(battle_size_for(points_limit))
@@ -663,7 +666,7 @@ async def generate_army_list(
     leader_map = fetch_leader_attachments()
 
     inv = load_inventory()
-    faction_inv = inv.get("factions", {}).get(unit_faction(faction_id), {}).get("units", [])
+    faction_inv = inv.get("factions", {}).get(faction_id, {}).get("units", [])
     inv_full_lookup = {u["unit_id"]: u for u in faction_inv}
 
     meta = get_faction_meta(faction_id)
@@ -745,7 +748,7 @@ async def generate_army_list(
         )
 
     system_prompt, user_prompt = _build_prompts(
-        faction_id, opponent_faction, opponent_notes, points_limit,
+        label(faction_id), label(opponent_faction), opponent_notes, points_limit,
         prompt_candidates, prompt_detachments, prompt_enhancements, meta,
         core_names=[f"{unit_lookup[c]['name']} ({c})" for c in core_ids],
         fixed_detachments=bool(chosen_names),
@@ -763,7 +766,7 @@ async def generate_army_list(
         if chosen_names and isinstance(roster, dict):
             roster = {**roster, "detachments": chosen_names}  # the player's choice wins
         return validate_and_price_roster(
-            roster, faction_id, unit_lookup, detachments, enhancements, inv_full_lookup,
+            roster, rules_id, unit_lookup, detachments, enhancements, inv_full_lookup,
             points_limit, inventory_mode, total_available_pool_points, leader_map, disposition_choice,
         )
 
@@ -1037,7 +1040,7 @@ async def explain_army_list(
         "and name real weaknesses instead of praising everything. Keep every sentence short."
     )
     user = (
-        f"Faction: {faction_id}. Opponent: {opponent_faction}.\n"
+        f"Faction: {label(faction_id)}. Opponent: {label(opponent_faction)}.\n"
         + ("Meta briefing:\n- " + "\n- ".join(meta_lines) + "\n" if meta_lines else "")
         + f"\nLIST:\n{_roster_text(roster)}\n\n"
         "Respond ONLY with JSON:\n"

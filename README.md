@@ -90,9 +90,6 @@ is needed.
 
 ## Known limitations
 
-- Space Marine chapters share one collection: models entered under Blood
-  Angels also count for Ultramarines and Adeptus Astartes. Separate
-  collections for several Space Marine armies are not supported.
 - Wargear is free text from the LLM; only "statically built" models are
   checked against the weapons you marked in the inventory.
 - The browser sends the LLM server URL, and `OPENAI_API_KEY` is sent to that

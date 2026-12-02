@@ -527,6 +527,52 @@ details.form-section[open] > summary {
   margin-bottom: 4px;
 }
 
+/* --- New army dialog ---------------------------------------------------------- */
+dialog#new-army-dialog {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  width: min(420px, calc(100vw - 40px));
+}
+
+dialog#new-army-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+dialog#new-army-dialog h3 {
+  margin: 0 0 6px;
+}
+
+.dialog-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+.dialog-error {
+  color: #f87171;
+  font-size: 0.85rem;
+  min-height: 1.2em;
+}
+
+.dialog-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.dialog-buttons .primary-btn {
+  width: auto;
+  margin: 0;
+  padding: 10px 20px;
+}
+
+.toggle-owned.danger {
+  color: #fca5a5;
+}
+
 /* Easter egg: thinking machines are heresy in the Imperium */
 .heresy-banner {
   display: flex;

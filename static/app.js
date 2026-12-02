@@ -304,10 +304,22 @@ document.querySelector(".army-setup").addEventListener("click", e => {
 
 document.getElementById("points-limit").addEventListener("input", renderArmySetup);
 
+let allFactions = [];
+
+// "★ Necrons (14 models)", "   ↳ Blood Angels", "   ↳ Flesh Tearers (Blood Angels) · 3 models"
+function factionLabel(f) {
+  const name = (f.name || f.id) + (f.custom ? ` (${f.base_name})` : "");
+  if (f.parent) {
+    return "\u00a0\u00a0\u00a0↳ " + name + (f.has_models ? ` · ${f.total_models} models` : "");
+  }
+  return f.has_models ? `★ ${name} (${f.total_models} models)` : name;
+}
+
 async function populateFactionDropdowns(keepSelection = false) {
   const res = await fetch("/api/factions");
   const factions = await res.json();
   factions.forEach(f => { factionParent[f.id] = f.parent; });
+  allFactions = factions;
 
   const ownSelects = [
     document.getElementById("faction-select"),
@@ -320,12 +332,7 @@ async function populateFactionDropdowns(keepSelection = false) {
     factions.forEach(f => {
       const opt = document.createElement("option");
       opt.value = f.id;
-      // Chapters sit under Adeptus Astartes and share its collection.
-      opt.textContent = f.parent
-        ? "\u00a0\u00a0\u00a0↳ " + (f.name || f.id)
-        : f.has_models
-          ? "★ " + (f.name || f.id) + " (" + f.total_models + " models)"
-          : (f.name || f.id);
+      opt.textContent = factionLabel(f);
       sel.appendChild(opt);
     });
     if (keepSelection && prevVal) {
@@ -336,7 +343,8 @@ async function populateFactionDropdowns(keepSelection = false) {
   if (!keepSelection) {
     const oppSel = document.getElementById("opponent-faction");
     oppSel.innerHTML = "";
-    [...factions]
+    // Your own armies aren't opponents.
+    [...factions].filter(f => !f.custom)
       .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
       .forEach(f => {
         const opt = document.createElement("option");
@@ -355,6 +363,7 @@ async function init() {
   if (sel.options.length > 0) {
     currentFaction = sel.value;
     await loadUnits(currentFaction);
+    updateArmyButtons();
     await loadMetaForBuilderFaction(document.getElementById("builder-faction").value);
   }
   loadModels();
@@ -1177,6 +1186,84 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
 });
 
 document.getElementById("faction-select").addEventListener("change", e => loadUnits(e.target.value));
+document.getElementById("faction-select").addEventListener("change", updateArmyButtons);
+
+// --- Own armies: successor chapters, second armies of a faction --------------
+function updateArmyButtons() {
+  const id = document.getElementById("faction-select").value;
+  const f = allFactions.find(x => x.id === id);
+  document.getElementById("delete-army-btn").hidden = !(f && f.custom);
+}
+
+document.getElementById("new-army-btn").addEventListener("click", () => {
+  const base = document.getElementById("new-army-base");
+  base.innerHTML = "";
+  allFactions.filter(f => !f.custom).forEach(f => {
+    const opt = document.createElement("option");
+    opt.value = f.id;
+    opt.textContent = (f.parent ? "\u00a0\u00a0\u00a0↳ " : "") + (f.name || f.id);
+    base.appendChild(opt);
+  });
+  base.value = document.getElementById("faction-select").value;
+  if (!base.value && base.options.length) base.selectedIndex = 0;
+  document.getElementById("new-army-name").value = "";
+  document.getElementById("new-army-error").textContent = "";
+  document.getElementById("new-army-dialog").showModal();
+  document.getElementById("new-army-name").focus();
+});
+
+document.getElementById("new-army-cancel").addEventListener("click", () => {
+  document.getElementById("new-army-dialog").close();
+});
+
+document.getElementById("new-army-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const error = document.getElementById("new-army-error");
+  try {
+    const res = await fetch("/api/custom-factions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: document.getElementById("new-army-name").value,
+        base: document.getElementById("new-army-base").value
+      })
+    });
+    const data = await readJson(res);
+    if (!res.ok) {
+      error.textContent = typeof data.detail === "string" ? data.detail : "Could not create the army.";
+      return;
+    }
+    document.getElementById("new-army-dialog").close();
+    await populateFactionDropdowns(true);
+    const sel = document.getElementById("faction-select");
+    sel.value = data.id;
+    rememberField("faction-select");
+    currentFaction = data.id;
+    await loadUnits(data.id);
+    updateArmyButtons();
+  } catch (err) {
+    error.textContent = err.message;
+  }
+});
+
+document.getElementById("delete-army-btn").addEventListener("click", async () => {
+  const sel = document.getElementById("faction-select");
+  const f = allFactions.find(x => x.id === sel.value);
+  if (!f || !f.custom) return;
+  if (!confirm(`Delete "${f.name}" and its whole collection (${f.total_models} models)? This can't be undone.`)) return;
+  const res = await fetch("/api/custom-factions/" + encodeURIComponent(f.id), { method: "DELETE" });
+  if (!res.ok) {
+    alert("Could not delete: " + ((await readJson(res)).detail || res.statusText));
+    return;
+  }
+  await populateFactionDropdowns(true);
+  sel.value = f.base;
+  if (!sel.value && sel.options.length) sel.selectedIndex = 0;
+  rememberField("faction-select");
+  currentFaction = sel.value;
+  await loadUnits(sel.value);
+  updateArmyButtons();
+});
 document.getElementById("builder-faction").addEventListener("change", e => loadMetaForBuilderFaction(e.target.value));
 document.getElementById("search-input").addEventListener("input", render);
 document.getElementById("refresh-models-btn").addEventListener("click", loadModels);
