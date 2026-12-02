@@ -250,8 +250,39 @@ function updateStats() {
   });
   document.getElementById("stat-total").textContent = total;
   document.getElementById("stat-ready").textContent = ready;
+  document.getElementById("stat-ready-of").textContent = ready;
   document.getElementById("stat-built").textContent = built;
   document.getElementById("stat-owned").textContent = owned;
+  // Everything that isn't battle ready yet: built but unpainted, or on the sprue.
+  const opportunity = built + owned;
+  document.getElementById("stat-opportunity").textContent = opportunity;
+
+  // Ring: battle ready / built / sprue as one circle, battle-ready share in the middle.
+  const pct = total ? Math.round(ready / total * 100) : 0;
+  const r = total ? ready / total * 100 : 0;
+  const b = total ? (ready + built) / total * 100 : 0;
+  document.getElementById("paint-pct").textContent = `${pct}%`;
+  document.getElementById("paint-ring").style.background = total
+    ? `conic-gradient(var(--ready) 0 ${r}%, var(--built) ${r}% ${b}%, var(--owned) ${b}% 100%)`
+    : "conic-gradient(var(--border) 0 100%)";
+  document.getElementById("opportunity-note").textContent = !opportunity
+    ? "All caught up. Time to shop?"
+    : opportunity < 10 ? "A few evenings of fun" : opportunity < 50 ? "Plenty of weekends ahead" : "Projects for years to come";
+}
+
+// Battle ready / built / sprue as one bar per unit.
+function progressHtml(u) {
+  const total = u.battle_ready + u.built + u.owned;
+  if (!total) return "";
+  const pct = n => (n / total * 100).toFixed(1);
+  const done = u.battle_ready === total;
+  return `
+    <div class="unit-progress${done ? " done" : ""}" title="${u.battle_ready} battle ready, ${u.built} built, ${u.owned} on the sprue">
+      <div class="bar">
+        <i style="width:${pct(u.battle_ready)}%; background:var(--ready)"></i><i style="width:${pct(u.built)}%; background:var(--built)"></i><i style="width:${pct(u.owned)}%; background:var(--owned)"></i>
+      </div>
+      <span>${done ? "✓ all battle ready" : `${u.battle_ready}/${total} battle ready`}</span>
+    </div>`;
 }
 
 // Saves run one after another so a fast series of clicks reaches the server in order.
@@ -390,6 +421,7 @@ function render() {
       <div class="unit-info">
         <div class="unit-name"><button class="core-star${u.core ? " on" : ""}" title="Core list: the list builder includes starred units whenever it can" aria-pressed="${u.core ? "true" : "false"}">${u.core ? "★" : "☆"}</button>${esc(u.name)}${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
         <div class="unit-meta">Points: ${esc(u.points)} | ${esc(u.keywords || "No keywords")}</div>
+        <div class="progress-slot">${progressHtml(u)}</div>
         ${wargearHtml}
         <div class="extra">
           <input type="text" placeholder="Notes (e.g. paint scheme, proxy)..." value="${esc(u.notes)}">
@@ -436,6 +468,7 @@ function render() {
       btn.addEventListener("click", () => {
         stepCount(u, btn.dataset.field, parseInt(btn.dataset.delta, 10));
         card.querySelectorAll(".count-val[data-field]").forEach(el => { el.textContent = u[el.dataset.field]; });
+        card.querySelector(".progress-slot").innerHTML = progressHtml(u);
         saveUnit(u);
       });
     });

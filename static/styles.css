@@ -93,7 +93,7 @@ input[type="text"] {
 
 .stats-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: 1.4fr repeat(3, 1fr) 1.4fr;
   gap: 12px;
   margin-bottom: 20px;
 }
@@ -522,6 +522,80 @@ details.meta-drawer summary {
   display: none;
 }
 
+/* --- Hobby progress ---------------------------------------------------------- */
+.ring-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.paint-ring {
+  --size: 58px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: conic-gradient(var(--border) 0 100%);
+  position: relative;
+}
+
+.paint-ring::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.paint-ring span {
+  position: relative;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.stat-box small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.stat-box strong small {
+  display: inline;
+}
+
+.unit-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.unit-progress .bar {
+  flex: 1;
+  max-width: 260px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  background: var(--border);
+}
+
+.unit-progress .bar i {
+  display: block;
+  height: 100%;
+  transition: width 0.25s ease;
+}
+
+.unit-progress.done span {
+  color: var(--ready);
+  font-weight: 600;
+}
+
 /* --- Touch devices: iPad, phones --------------------------------------------
    Desktop layout stays as it is; on touch screens everything gets finger-sized
    (Apple recommends 44 pt), and the tabs move to a bar at the bottom. */
@@ -607,8 +681,16 @@ body {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 900px) {
+  /* Ring and Pile of Opportunity on top, the three counts below */
   .stats-bar {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .stats-bar .ring-box, .stats-bar .opportunity-box {
+    grid-column: span 3;
+    order: -1;
+  }
+  .stats-bar .stat-box:not(.ring-box):not(.opportunity-box) {
+    grid-column: span 2;
   }
 }

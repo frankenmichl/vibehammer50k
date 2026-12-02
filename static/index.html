@@ -35,10 +35,17 @@
     </div>
 
     <div class="stats-bar">
-      <div class="stat-box"><span>Total Models</span><strong id="stat-total">0</strong></div>
+      <div class="stat-box ring-box">
+        <div class="paint-ring" id="paint-ring"><span id="paint-pct">0%</span></div>
+        <div><span>Battle Ready</span><strong><span id="stat-ready-of">0</span> <small>of <span id="stat-total">0</span></small></strong></div>
+      </div>
       <div class="stat-box"><span style="color:var(--ready)">Battle Ready</span><strong id="stat-ready">0</strong></div>
       <div class="stat-box"><span style="color:var(--built)">Built</span><strong id="stat-built">0</strong></div>
       <div class="stat-box"><span style="color:var(--owned)">On Sprue</span><strong id="stat-owned">0</strong></div>
+      <div class="stat-box opportunity-box" title="Models that aren't battle ready yet: built but unpainted, or still on the sprue">
+        <span style="color:var(--owned)">Pile of Opportunity ✨</span><strong id="stat-opportunity">0</strong>
+        <small id="opportunity-note"></small>
+      </div>
     </div>
 
     <div id="units-list"></div>
