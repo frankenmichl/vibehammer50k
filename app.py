@@ -1,14 +1,19 @@
 import asyncio
 import json
-from datetime import date
+import os
+import re
+from datetime import date, datetime
+
+import httpx
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from config import (DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_URL,
+import backup
+from config import (DB_PATH, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_URL,
                     LOCK_LLM_URLS, STATIC_DIR)
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
                       fetch_units_for_faction)
@@ -18,7 +23,7 @@ from factions import (allows_unit, base_of, chapters_of, custom_factions, group_
                       known_base, name_of, new_custom_id, rules_faction, unit_faction)
 from list_builder import explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
-from meta import get_faction_meta, save_faction_meta
+from meta import get_faction_meta, load_meta_guides, save_faction_meta
 from newrecruit import describe_list, from_newrecruit
 
 app = FastAPI(title="Vibehammer 50.000")
@@ -214,6 +219,99 @@ def api_get_meta(faction_id: str):
 def api_save_meta(faction_id: str, req: MetaUpdateRequest):
     save_faction_meta(faction_id, req.model_dump())
     return {"status": "ok"}
+
+
+# --- Backups -------------------------------------------------------------------
+@app.get("/api/backup")
+def api_backup():
+    """Everything the player entered, as one file to keep somewhere safe."""
+    data = backup.export_backup()
+    return Response(json.dumps(data, indent=2, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="vibehammer-backup-{date.today()}.json"'})
+
+
+@app.post("/api/restore")
+async def api_restore(request: Request):
+    try:
+        data = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="That file is not valid JSON.")
+    try:
+        return {"restored": backup.restore_backup(data)}
+    except backup.BackupError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/backups")
+def api_backups():
+    return {"current": backup.summarize(load_inventory()), "snapshots": backup.list_snapshots(),
+            "kept": backup.SNAPSHOTS_KEPT}
+
+
+@app.get("/api/backups/{name}")
+def api_backup_snapshot(name: str):
+    try:
+        path = backup.snapshot_path(name)
+    except backup.BackupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return FileResponse(path, media_type="application/json", filename=name)
+
+
+@app.post("/api/backups/{name}/restore")
+def api_restore_snapshot(name: str):
+    try:
+        return {"restored": backup.restore_snapshot(name)}
+    except backup.BackupError as e:
+        raise HTTPException(status_code=404 if "Unknown" in str(e) else 400, detail=str(e))
+
+
+# --- Rules data: version, freshness, updates ------------------------------------
+def _in_container() -> bool:
+    return os.path.exists("/.dockerenv") or os.path.exists("/run/.containerenv")
+
+
+def _version_tuple(v: str) -> tuple:
+    return tuple(int(p) if p.isdigit() else 0 for p in re.split(r"[.+-]", v or "0"))
+
+
+@app.get("/api/data-info")
+def api_data_info():
+    """How current the rules data and the meta briefing are."""
+    import importlib.metadata
+
+    from factions import dataset
+
+    slates = sorted({(d.get("game_version") or {}).get("dataslate") or "" for d in dataset().detachments})
+    dated = [s for s in slates if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s)]
+    about = load_meta_guides().get("_about", {})
+    built = DB_PATH.stat().st_mtime if DB_PATH.exists() else None
+    return {
+        "rules": {
+            "package": "wh40kdc",
+            "version": importlib.metadata.version("wh40kdc"),
+            "dataslate": dated[-1] if dated else None,
+            "provisional": any(not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) for s in slates if s),
+            "database_built": datetime.fromtimestamp(built).isoformat(timespec="minutes") if built else None,
+        },
+        "meta": {"window": about.get("window"), "source": about.get("source")},
+        "install": "container" if _in_container() else "source",
+    }
+
+
+@app.get("/api/data-info/latest")
+async def api_data_latest():
+    """Ask PyPI for the newest rules data package (no user data is sent)."""
+    import importlib.metadata
+
+    current = importlib.metadata.version("wh40kdc")
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            res = await client.get("https://pypi.org/pypi/wh40kdc/json")
+            res.raise_for_status()
+            latest = res.json()["info"]["version"]
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not reach PyPI: {type(e).__name__}")
+    return {"current": current, "latest": latest, "update_available": _version_tuple(latest) > _version_tuple(current)}
 
 
 def llm_url(provider: str, url: str) -> str:

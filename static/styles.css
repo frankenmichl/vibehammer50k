@@ -527,6 +527,108 @@ details.form-section[open] > summary {
   margin-bottom: 4px;
 }
 
+/* --- Data tab ----------------------------------------------------------------- */
+.data-section {
+  max-width: 760px;
+  margin: 0 auto 16px;
+}
+
+.data-section h2 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.data-note {
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin: 0 0 10px;
+}
+
+.data-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.data-buttons .primary-btn {
+  width: auto;
+  margin: 0;
+  padding: 10px 18px;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.file-btn {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  padding: 10px 14px;
+}
+
+.data-status {
+  margin-top: 10px;
+  font-size: 0.88rem;
+  min-height: 1.2em;
+}
+
+.snapshot-list {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.snapshot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--row);
+  border-bottom: 1px solid var(--line);
+}
+
+.snapshot:nth-child(even) { background: var(--row-alt); }
+.snapshot:last-child { border-bottom: none; }
+
+.snapshot small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.snapshot-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.snapshot-actions a {
+  text-decoration: none;
+}
+
+.update-steps {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.data-section code {
+  background: var(--bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.about p {
+  font-size: 0.92rem;
+}
+
+.about a {
+  color: #93c5fd;
+}
+
 /* --- Hobby notebook ----------------------------------------------------------- */
 details.notebook {
   background: var(--card);

@@ -8,7 +8,10 @@ def load_inventory() -> dict:
 
 
 def save_inventory(data: dict) -> None:
+    from backup import snapshot_before_write
+
     with json_lock:
+        snapshot_before_write("inventory")  # first change of the day keeps the old state
         write_json_atomic(INVENTORY_PATH, data)
 
 

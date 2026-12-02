@@ -12,3 +12,4 @@ newrecruit_catalogues.json
 compose.yaml
 Dockerfile
 .dockerignore
+backups

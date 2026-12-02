@@ -22,6 +22,7 @@
     <nav class="tabs">
       <button class="tab-btn active" data-tab="tab-inventory">📦 Army Inventory</button>
       <button class="tab-btn" data-tab="tab-builder">🤖 AI List Builder</button>
+      <button class="tab-btn" data-tab="tab-data">⚙️ Data</button>
     </nav>
     <div id="save-status" class="save-status">Ready</div>
   </header>
@@ -181,6 +182,51 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- TAB 3: DATA: backups, rules data, about -->
+  <div id="tab-data" class="tab-panel">
+    <section class="panel-box data-section">
+      <h2>💾 Backups</h2>
+      <p class="data-note">A backup file holds everything you entered: collection, own armies, stars,
+        hobby notebooks and your edits to the meta briefing. Keep it somewhere safe (cloud, NAS…).</p>
+      <div id="backup-current" class="data-note"></div>
+      <div class="data-buttons">
+        <a class="primary-btn" id="backup-download" href="/api/backup" download>⬇ Download backup</a>
+        <label class="copy-btn file-btn">⬆ Restore from file…
+          <input type="file" id="restore-file" accept=".json,application/json" hidden>
+        </label>
+      </div>
+      <div id="restore-status" class="data-status"></div>
+
+      <h3 class="form-heading">Automatic snapshots</h3>
+      <p class="data-note">The first change of each day keeps the previous state on the server, and every
+        restore keeps the state before it. The last <span id="snapshots-kept">30</span> of each are kept.</p>
+      <div id="snapshot-list" class="snapshot-list"></div>
+    </section>
+
+    <section class="panel-box data-section">
+      <h2>📚 Rules data</h2>
+      <div id="rules-info" class="data-note">Loading…</div>
+      <div class="data-buttons">
+        <button class="copy-btn" id="check-update-btn">🔄 Check for updates</button>
+      </div>
+      <div id="update-status" class="data-status"></div>
+    </section>
+
+    <section class="panel-box data-section about">
+      <h2>ℹ️ About</h2>
+      <p><strong>Vibehammer 50.000</strong> is a free, unofficial fan project to track your collection
+        and build army lists with your own AI. It is not affiliated with, endorsed or sponsored by
+        Games Workshop.</p>
+      <p class="data-note">Warhammer 40,000 and all associated names are trademarks of Games Workshop
+        Limited. Rules data comes from the community <code>wh40kdc</code> dataset and is built locally on
+        your machine; this app ships no rules texts. Meta statistics are a summary of public tournament
+        data.</p>
+      <p class="data-note">Licensed under the GNU AGPL v3: free forever, and anyone running a modified
+        version for others has to share its source.
+        <a href="https://github.com/frankenmichl/vibehammer50k" target="_blank" rel="noopener">Source on GitHub</a></p>
+    </section>
   </div>
 </div>
 

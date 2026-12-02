@@ -10,7 +10,7 @@ LAN_PREFIX ?= 192.168.1.
 BIND ?= $(or $(shell ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $$4); print $$4}' | grep -F -m1 '$(LAN_PREFIX)'),127.0.0.1)
 PORT ?= 8000
 
-.PHONY: help install install-dev db run dev test clean distclean image container
+.PHONY: help install install-dev db run dev test clean distclean image container update backup
 
 help:
 	@echo "make install    create .venv and install requirements"
@@ -20,6 +20,8 @@ help:
 	@echo "make dev        same as run, restarts on code changes"
 	@echo "make clean      remove .venv and caches"
 	@echo "make distclean  clean + remove wh40k.db"
+	@echo "make update     update the rules data (wh40kdc) and rebuild wh40k.db"
+	@echo "make backup     write vibehammer-backup-<date>.json (collection, notebooks, meta edits)"
 	@echo "make image      build the container image (docker or podman)"
 	@echo "make container  start the app with compose (see compose.yaml)"
 
@@ -66,3 +68,15 @@ image:
 
 container:
 	$(ENGINE) compose up -d --build
+
+# New points, detachments and rules: upgrade the data package and rebuild the
+# database. Restart the app afterwards (make dev restarts on its own only for
+# changes to the app's code).
+update: $(STAMP)
+	$(BIN)/pip install --upgrade wh40kdc
+	rm -f wh40k.db
+	$(MAKE) db
+	@echo "Rules data updated. Restart the app to use it."
+
+backup: $(STAMP)
+	$(BIN)/python backup.py export -o vibehammer-backup-$$(date +%F).json

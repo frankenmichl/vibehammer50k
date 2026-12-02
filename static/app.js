@@ -26,7 +26,139 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "tab-data") {
+      loadDataTab();
+      loadRulesInfo();
+    }
   });
+});
+
+// --- Data tab: backups ----------------------------------------------------------
+function describeData(d) {
+  const parts = [`${d.models} models in ${d.armies} ${d.armies === 1 ? "army" : "armies"}`];
+  if (d.own_armies) parts.push(`${d.own_armies} own ${d.own_armies === 1 ? "army" : "armies"}`);
+  if (d.notebooks) parts.push(`${d.notebooks} ${d.notebooks === 1 ? "notebook" : "notebooks"}`);
+  return parts.join(", ");
+}
+
+async function loadDataTab() {
+  try {
+    const data = await (await fetch("/api/backups")).json();
+    document.getElementById("backup-current").textContent = "Right now: " + describeData(data.current) + ".";
+    document.getElementById("snapshots-kept").textContent = data.kept;
+    const list = document.getElementById("snapshot-list");
+    list.innerHTML = data.snapshots.length ? data.snapshots.map(s => `
+      <div class="snapshot">
+        <div>
+          <strong>${s.kind === "meta" ? "📘 Meta briefing" : "📦 Collection"}</strong>
+          <small>${esc(new Date(s.modified).toLocaleString())}${s.before_restore ? " · before a restore" : ""}</small>
+        </div>
+        <div class="snapshot-actions">
+          <a class="copy-btn" href="/api/backups/${encodeURIComponent(s.name)}" download title="Download">⬇</a>
+          <button class="copy-btn" data-restore="${esc(s.name)}">Restore</button>
+        </div>
+      </div>`).join("") : `<p class="data-note">None yet: the first one appears with the first change tomorrow.</p>`;
+  } catch (err) {
+    document.getElementById("backup-current").textContent = "⚠ " + err.message;
+  }
+}
+
+// --- Data tab: rules data ------------------------------------------------------
+let dataInfo = null;
+
+async function loadRulesInfo() {
+  try {
+    dataInfo = await (await fetch("/api/data-info")).json();
+  } catch {
+    return;
+  }
+  const r = dataInfo.rules;
+  const date = d => d ? new Date(d).toLocaleDateString() : "unknown";
+  document.getElementById("rules-info").innerHTML = `
+    <div>Rules package <code>${esc(r.package)} ${esc(r.version)}</code>, latest balance dataslate
+      <strong>${esc(date(r.dataslate))}</strong>${r.provisional ? " (some entries still provisional)" : ""}.</div>
+    <div>Rules database built ${esc(r.database_built ? new Date(r.database_built).toLocaleString() : "—")}.</div>
+    ${dataInfo.meta.window ? `<div>Meta statistics: ${esc(dataInfo.meta.window)}.</div>` : ""}`;
+}
+
+const UPDATE_STEPS = {
+  container: `git pull
+docker compose build --pull --no-cache
+docker compose up -d`,
+  source: `git pull
+make update
+# then restart the app (make run / make dev)`,
+};
+
+document.getElementById("check-update-btn").addEventListener("click", async () => {
+  const status = document.getElementById("update-status");
+  status.textContent = "Checking…";
+  const res = await fetch("/api/data-info/latest");
+  const data = await readJson(res);
+  if (!res.ok) {
+    status.textContent = "⚠ " + (data.detail || res.statusText);
+    return;
+  }
+  if (!data.update_available) {
+    status.textContent = `✓ Up to date (${data.current}).`;
+    return;
+  }
+  const install = (dataInfo && dataInfo.install) || "source";
+  status.innerHTML = `
+    <div>✨ New rules data: <strong>${esc(data.latest)}</strong> (you have ${esc(data.current)}).
+      Update the app ${install === "container" ? "container" : "installation"} on the server:</div>
+    <pre class="update-steps">${esc(UPDATE_STEPS[install])}</pre>
+    <div class="data-note">Your collection and notebooks are not touched; the rules database is rebuilt
+      automatically${install === "container" ? " when the container starts" : ""}.</div>`;
+});
+
+async function afterRestore(summary, label) {
+  document.getElementById("restore-status").textContent =
+    `✓ Restored ${label}` + (summary && summary.models !== undefined ? `: ${describeData(summary)}.` : ".")
+    + " The state before is kept as a snapshot below.";
+  await populateFactionDropdowns(true);
+  await loadUnits(document.getElementById("faction-select").value);
+  updateArmyButtons();
+  loadDataTab();
+}
+
+document.getElementById("restore-file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const status = document.getElementById("restore-status");
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    status.textContent = "⚠ That file is not a backup (not valid JSON).";
+    return;
+  }
+  const created = data.created ? ` from ${new Date(data.created).toLocaleString()}` : "";
+  if (!confirm(`Replace everything you entered with the backup${created}? The current state is kept as a snapshot.`)) return;
+  const res = await fetch("/api/restore", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+  });
+  const out = await readJson(res);
+  if (!res.ok) {
+    status.textContent = "⚠ " + (out.detail || res.statusText);
+    return;
+  }
+  afterRestore(out.restored, `the backup${created}`);
+});
+
+document.getElementById("snapshot-list").addEventListener("click", async e => {
+  const btn = e.target.closest("button[data-restore]");
+  if (!btn) return;
+  const name = btn.dataset.restore;
+  if (!confirm(`Go back to this snapshot? The current state is kept as another snapshot.`)) return;
+  const res = await fetch(`/api/backups/${encodeURIComponent(name)}/restore`, { method: "POST" });
+  const out = await readJson(res);
+  if (!res.ok) {
+    document.getElementById("restore-status").textContent = "⚠ " + (out.detail || res.statusText);
+    return;
+  }
+  afterRestore(out.restored, "the snapshot");
 });
 
 // --- Remembered settings (per browser) ---------------------------------------

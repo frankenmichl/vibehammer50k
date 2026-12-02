@@ -4,6 +4,7 @@ services:
   vibehammer:
     build: .
     image: vibehammer
+    container_name: vibehammer         # so "docker exec vibehammer ..." works (backups)
     ports:
       - "8000:8000"
     volumes:

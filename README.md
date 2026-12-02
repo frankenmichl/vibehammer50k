@@ -63,6 +63,45 @@ Set these in `compose.yaml` (or with `-e`):
 Bring your own AI: a local Ollama (free, needs a strong GPU for good lists),
 Claude, or any OpenAI-compatible API (OpenRouter, LM Studio, llama.cpp...).
 
+## Backups
+
+Everything you enter (collection, own armies, stars, hobby notebooks, edits to
+the meta briefing) can be backed up; the rules database is rebuilt, not backed up.
+
+- **In the app:** ⚙️ Data → *Download backup* / *Restore from file*. A restore
+  keeps the state before it, so it can be undone.
+- **Automatic snapshots:** the first change of each day keeps the previous state
+  in `backups/` inside the data directory; the last 30 are kept and can be
+  downloaded or restored in ⚙️ Data.
+- **Command line**, for cron or your server's backup system:
+
+  ```sh
+  # container
+  docker exec vibehammer python backup.py export > vibehammer-$(date +%F).json
+  # from source
+  make backup                      # or: .venv/bin/python backup.py export -o file.json
+  # restore / list snapshots
+  python backup.py restore file.json
+  python backup.py list
+  ```
+
+  Or over HTTP, from any machine that can reach the app:
+  `curl -fsS http://server:8000/api/backup -o vibehammer-$(date +%F).json`
+
+  Example crontab line (daily at 3:00, keep files in /srv/backups):
+  `0 3 * * * docker exec vibehammer python backup.py export > /srv/backups/vibehammer-$(date +\%F).json`
+
+- Backing up the whole `vibehammer-data` volume works too.
+
+## Updating
+
+New points and rules arrive as new versions of the `wh40kdc` data package; ⚙️ Data
+→ *Check for updates* tells you when one is out. Your data is never touched.
+
+- Container: `git pull && docker compose build --pull --no-cache && docker compose up -d`
+  (the rules database is rebuilt on start)
+- From source: `git pull && make update`, then restart the app
+
 ## Running from source
 
 Needs Python 3.11+, `make`, and one LLM backend for the list builder.
