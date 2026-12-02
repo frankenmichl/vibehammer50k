@@ -1,5 +1,6 @@
 import asyncio
 import json
+from functools import lru_cache
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, STATIC_DIR
 from database import DatabaseMissingError, fetch_all_faction_ids, fetch_units_for_faction
 from inventory import get_faction_model_counts, load_inventory, unit_builds, update_unit_inventory
-from list_builder import explain_army_list, generate_army_list
+from list_builder import _dataset, explain_army_list, generate_army_list
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, save_faction_meta
 from newrecruit import describe_list, from_newrecruit
@@ -66,15 +67,26 @@ def serve_index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@lru_cache(maxsize=1)
+def faction_names() -> dict[str, str]:
+    """Display names ("T’au Empire") for faction ids ("tau-empire")."""
+    try:
+        return {f.id: f.name for f in _dataset().factions}
+    except Exception:  # names are cosmetic; fall back to ids
+        return {}
+
+
 @app.get("/api/factions")
 def api_factions():
     faction_ids = fetch_all_faction_ids()
     inv = load_inventory()
     counts = get_faction_model_counts(inv)
 
+    names = faction_names()
     result = [
         {
             "id": f_id,
+            "name": names.get(f_id, f_id),
             "total_models": counts.get(f_id, 0),
             "has_models": counts.get(f_id, 0) > 0,
         }

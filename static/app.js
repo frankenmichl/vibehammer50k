@@ -181,8 +181,8 @@ async function populateFactionDropdowns(keepSelection = false) {
       const opt = document.createElement("option");
       opt.value = f.id;
       opt.textContent = f.has_models
-        ? "★ " + f.id + " (" + f.total_models + " models)"
-        : f.id;
+        ? "★ " + (f.name || f.id) + " (" + f.total_models + " models)"
+        : (f.name || f.id);
       sel.appendChild(opt);
     });
     if (keepSelection && prevVal) {
@@ -194,11 +194,11 @@ async function populateFactionDropdowns(keepSelection = false) {
     const oppSel = document.getElementById("opponent-faction");
     oppSel.innerHTML = "";
     [...factions]
-      .sort((a, b) => a.id.localeCompare(b.id))
+      .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
       .forEach(f => {
         const opt = document.createElement("option");
         opt.value = f.id;
-        opt.textContent = f.id;
+        opt.textContent = f.name || f.id;
         oppSel.appendChild(opt);
       });
   }
