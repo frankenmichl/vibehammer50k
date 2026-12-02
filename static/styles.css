@@ -527,6 +527,26 @@ details.form-section[open] > summary {
   margin-bottom: 4px;
 }
 
+/* Easter egg: thinking machines are heresy in the Imperium */
+.heresy-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: repeating-linear-gradient(-45deg, #2a1d0c 0 14px, #231809 14px 28px);
+  border-left: 3px solid #f59e0b;
+  font-size: 0.88rem;
+  color: #fde68a;
+}
+
+.heresy-banner strong {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.06em;
+  font-size: 0.8rem;
+}
+
 /* Callouts: calm background, coloured edge */
 .gap-box, .warn-box {
   border-radius: 10px;

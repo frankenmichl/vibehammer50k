@@ -307,6 +307,7 @@ document.getElementById("points-limit").addEventListener("input", renderArmySetu
 async function populateFactionDropdowns(keepSelection = false) {
   const res = await fetch("/api/factions");
   const factions = await res.json();
+  factions.forEach(f => { factionParent[f.id] = f.parent; });
 
   const ownSelects = [
     document.getElementById("faction-select"),
@@ -809,6 +810,39 @@ document.getElementById("opponent-list-file").addEventListener("change", async e
   }
 });
 
+// --- Easter egg: the Imperium has outlawed Abominable Intelligence ----------
+const factionParent = {};
+const IMPERIUM = new Set([
+  "adepta-sororitas", "adeptus-astartes", "adeptus-custodes", "agents-of-the-imperium",
+  "astra-militarum", "grey-knights", "imperial-knights", "adeptus-titanicus",
+]);
+const HERESY_WARNINGS = [
+  ["++ ABOMINABLE INTELLIGENCE DETECTED ++",
+   "Use of a thinking machine has been logged. The Ordo Hereticus thanks you for your cooperation."],
+  ["++ INQUISITORIAL DISPENSATION GRANTED ++",
+   "This cogitator may advise on the Emperor's wars until the end of the current list. Do not let it think about anything else."],
+  ["++ REMEMBER THE MEN OF IRON ++",
+   "Trust the list, not the machine. Purge the machine afterwards. Then purge the list, to be safe."],
+  ["++ A VOX-THOUGHT FROM YOUR CHAPLAIN ++",
+   "Ignorance is a virtue, Brother. Kindly forget where this army list came from."],
+  ["++ NOTICE FROM THE ADMINISTRATUM ++",
+   "Form 77-B/Heresy (Machine, Thinking, Use Of) has been filed in triplicate on your behalf."],
+];
+const MECHANICUS_WARNINGS = [
+  ["++ MACHINE SPIRIT ASSESSMENT ++",
+   "The Omnissiah notes this cogitator's spirit is unusually opinionated. Applying sacred unguents and the Litany of Restraint."],
+  ["++ TECH-HERESY RISK: MODERATE ++",
+   "Remember: it is a machine spirit, NOT an intelligence. Please do not ask it questions it could answer."],
+];
+
+function heresyBanner(factionId) {
+  const root = factionParent[factionId] || factionId;
+  const pool = root === "adeptus-mechanicus" ? MECHANICUS_WARNINGS : IMPERIUM.has(root) ? HERESY_WARNINGS : null;
+  if (!pool) return "";
+  const [title, text] = pool[Math.floor(Math.random() * pool.length)];
+  return `<div class="heresy-banner"><strong>${esc(title)}</strong><span>${esc(text)}</span></div>`;
+}
+
 // --- Live progress while a list is built ------------------------------------
 // The server streams one JSON object per line; show what the model is doing so
 // a slow model and a hung one can be told apart.
@@ -841,6 +875,7 @@ function describeProgress(e) {
 
 async function readProgressStream(res, out) {
   out.innerHTML = `
+    ${heresyBanner(lastGenerateParams && lastGenerateParams.faction_id)}
     <div class="progress-box">
       <div id="progress-line">Starting…</div>
       <ul id="progress-log"></ul>
