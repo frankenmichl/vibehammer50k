@@ -1,0 +1,88 @@
+Test (1.960 Punkte)
+
+Necrons
+Cursed Legion und Sonnenfinsternis-
+Speerspitze (3 Kontingentspunkte)
+Lösche den Feind aus
+Einsatzverband (2.000 Punkte)
+
+ANGESCHLOSSENE EINHEITEN
+
+Angeschlossene Einheit 1
+
+Orikan the Diviner (90 Punkte)
+  • Angeschlossen als: Unterstützung (Charaktermodell)
+  • 1x Staff of Tomorrow
+
+Immortals (130 Punkte)
+  • Angeschlossen als: Leibwächter (Linientruppen)
+  • 10x Immortal
+     ◦ 10x Close combat weapon
+     ◦ 10x Gauss blaster
+
+Angeschlossene Einheit 2
+
+Lokhust Lord (80 Punkte)
+  • Angeschlossen als: Anführer (Charaktermodell)
+  • 1x Staff of light
+
+Lokhust Destroyers (190 Punkte)
+  • Angeschlossen als: Leibwächter
+  • 6x Lokhust Destroyer
+     ◦ 6x Close combat weapon
+     ◦ 6x Gauss cannon
+
+Angeschlossene Einheit 3
+
+Skorpekh Lord (95 Punkte)
+  • Angeschlossen als: Anführer (Charaktermodell)
+  • 1x Enmitic annihilator
+  • 1x Flensing claw
+  • 1x Hyperphase harvester
+
+Skorpekh Destroyers (170 Punkte)
+  • Angeschlossen als: Leibwächter
+  • 6x Skorpekh Destroyer
+     ◦ 2x Plasmacyte
+     ◦ 6x Skorpekh hyperphase weapons
+
+CHARAKTERMODELLE
+
+C’tan Shard of the Nightbringer (360 Punkte)
+  • 1x Gaze of death
+  • 1x Scythe of the Nightbringer
+
+C’tan Shard of the Void Dragon (345 Punkte)
+  • 1x Canoptek tail blades
+  • 1x Spear of the Void Dragon
+  • 1x Voltaic storm
+
+Imotekh the Stormlord (100 Punkte)
+  • Kriegsherr
+  • 1x Gauntlet of Fire
+  • 1x Staff of the Destroyer
+
+Nekrosor Ammentar (195 Punkte)
+  • 1x Blade tail and whip coils
+  • 1x Enmitic disintegrators
+  • 1x Nullstone Field Generator (Aura)
+  • 1x Unmaker Gauntlet
+
+WEITERE DATENBLÄTTER
+
+Flayed Ones (55 Punkte)
+  • 5x Flayed One
+     ◦ 5x Flayer claws
+
+Ophydian Destroyers (80 Punkte)
+  • 3x Ophydian Destroyer
+     ◦ 3x Ophydian hyperphase weapons
+
+Tomb Blades (70 Punkte)
+  • 3x Tomb Blade
+     ◦ 3x Close combat weapon
+     ◦ 2x Particle beamer
+     ◦ 3x Shadowloom
+     ◦ 1x Twin tesla carbine
+
+Exportiert mit App-Version v2.8.1 (1), Datenversion: v995

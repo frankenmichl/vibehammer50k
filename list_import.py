@@ -32,8 +32,26 @@ _GERMAN_SECTIONS = {
     "WEITERE DATENBLÄTTER": "OTHER DATASHEETS",
     "ALLIIERTE EINHEITEN": "ALLIED UNITS",
     "BEFESTIGUNGEN": "FORTIFICATIONS",
+    "ANGESCHLOSSENE EINHEITEN": "ATTACHED UNITS",
 }
 _GERMAN_BATTLE_SIZES = {"Einsatzverband": "Strike Force", "Kampfpatrouille": "Combat Patrol"}
+# The German app translates some detachment and Force Disposition names. Only
+# names seen in real exports are listed; unknown ones show up as "not recognised".
+_GERMAN_DETACHMENTS = {"Sonnenfinsternis-Speerspitze": "Skyshroud Spearhead"}
+_GERMAN_DISPOSITIONS = {"Lösche den Feind aus": "Purge the Foe"}
+_GERMAN_ROLES = {"Anführer": "Leader", "Unterstützung": "Support", "Leibwächter": "Bodyguard",
+                 "Charaktermodell": "Character", "Linientruppen": "Battleline"}
+
+
+def _join_wrapped(lines: list[str]) -> list[str]:
+    """The app wraps long header lines after a hyphen: "Sonnenfinsternis-" / "Speerspitze (...)"."""
+    out: list[str] = []
+    for line in lines:
+        if out and out[-1].rstrip().endswith("-") and line.strip() and not out[-1].lstrip().startswith(("•", "◦")):
+            out[-1] = out[-1].rstrip() + line.strip()
+        else:
+            out.append(line)
+    return out
 
 
 def from_german_gw(text: str) -> str:
@@ -41,7 +59,7 @@ def from_german_gw(text: str) -> str:
     if not re.search(r"\bPunkte\b|Kontingentspunkte|Exportiert mit App-Version", text):
         return text
     out, skipping_errors = [], False
-    for line in text.splitlines():
+    for line in _join_wrapped(text.splitlines()):
         stripped = line.strip()
         # The app's own validation messages ("FEHLER") are not part of the list.
         if stripped == "FEHLER":
@@ -54,11 +72,30 @@ def from_german_gw(text: str) -> str:
         if stripped in _GERMAN_SECTIONS:
             out.append(_GERMAN_SECTIONS[stripped])
             continue
+        m = re.match(r"^Angeschlossene Einheit\s+(\d+)$", stripped)
+        if m:
+            out.append(f"Attached Unit {m.group(1)}")
+            continue
+        if stripped in _GERMAN_DISPOSITIONS:
+            out.append(_GERMAN_DISPOSITIONS[stripped])
+            continue
         m = re.match(r"^(\s*)(\S.*?)\s*\(([\d.,]+)\s*Punkte\)\s*$", line)
         if m and m.group(2) in _GERMAN_BATTLE_SIZES:
             out.append(f"{m.group(1)}{_GERMAN_BATTLE_SIZES[m.group(2)]} ({m.group(3)} Points)")
             continue
-        line = re.sub(r"\((\d+)\s*Kontingentspunkte\)", r"(\1 Detachment Points)", line)
+        # "Cursed Legion und Sonnenfinsternis-Speerspitze (3 Kontingentspunkte)": one line each.
+        m = re.match(r"^(.*?)\s*\((\d+)\s*Kontingentspunkte\)\s*$", stripped)
+        if m:
+            names = [_GERMAN_DETACHMENTS.get(n.strip(), n.strip()) for n in m.group(1).split(" und ")]
+            out.extend(names[:-1])
+            out.append(f"{names[-1]} ({m.group(2)} Detachment Points)")
+            continue
+        m = re.match(r"^(\s*•\s*)Angeschlossen als:\s*(\w+)(?:\s*\((\w+)\))?\s*$", line)
+        if m:
+            role = _GERMAN_ROLES.get(m.group(2), m.group(2))
+            kind = f" ({_GERMAN_ROLES.get(m.group(3), m.group(3))})" if m.group(3) else ""
+            out.append(f"{m.group(1)}Attached as: {role}{kind}")
+            continue
         line = re.sub(r"\bPunkte\b", "pts", line)
         line = line.replace("Exportiert mit App-Version", "Exported with App Version")
         line = re.sub(r"^(\s*[•◦]\s*)Kriegsherr\s*$", r"\1Warlord", line)
@@ -102,7 +139,10 @@ def import_list(text: str) -> dict:
         "name": roster.get("name") or "",
         "faction_id": roster.get("faction_id"),
         "detachments": [d["ref"]["raw_name"] for d in roster.get("detachments") or []],
+        "unresolved_detachments": [d["ref"]["raw_name"] for d in roster.get("detachments") or []
+                                   if not d["ref"].get("resolved")],
         "battle_size": roster.get("battle_size"),
+        "force_disposition": roster.get("force_disposition"),
         # What the list itself says, else what its units add up to.
         "points": points.get("total_reported") or points.get("total_computed"),
         "points_limit": points.get("declared_limit"),

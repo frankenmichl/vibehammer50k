@@ -78,3 +78,32 @@ def test_the_apps_own_errors_are_dropped():
     text = from_german_gw(GW_GERMAN)
     assert "FEHLER" not in text and "KRIEGSHERR" not in text
     assert "CHARACTERS" in text and "Strike Force (2.000 Points)" in text and "(360 pts)" in text
+
+
+GW_GERMAN_ATTACHED = (Path(__file__).parent / "fixtures" / "gw_necrons_de_attached.txt").read_text()
+
+
+def test_german_export_with_attached_units_two_detachments_and_a_disposition(client):
+    data = client.post("/api/import/list", json={"text": GW_GERMAN_ATTACHED}).json()
+    assert data["recognized"]
+    # "Cursed Legion und Sonnenfinsternis-" / "Speerspitze (3 Kontingentspunkte)"
+    assert data["detachments"] == ["Cursed Legion", "Skyshroud Spearhead"] and data["unresolved_detachments"] == []
+    assert data["force_disposition"] == "purge-the-foe"
+    units = {u["name"]: u for u in data["units"]}
+    assert units["Immortals"]["models"] == 10                        # "Angeschlossen als" is not a model
+    assert units["Orikan the Diviner"]["leads"] == "Immortals" and not units["Orikan the Diviner"]["leads_guessed"]
+    assert units["Lokhust Lord"]["leads"] == "Lokhust Destroyers"
+    assert units["Imotekh the Stormlord"]["is_warlord"]
+
+
+def test_a_list_the_gw_app_calls_valid_is_legal_here_too(client):
+    """Agreement check: the GW app accepted this list, so must our rules check."""
+    data = client.post("/api/import/list", json={"text": GW_GERMAN_ATTACHED}).json()
+    from tests.test_editor import check
+    ids = {u["name"]: u["unit_id"] for u in data["units"]}
+    roster = {"detachments": data["detachments"], "units": [
+        {"unit_id": u["unit_id"], "models": u["models"], "is_warlord": u["is_warlord"],
+         "attached_to": ids.get(u["leads"]) if u["leads"] else None} for u in data["units"]]}
+    result = check(client, roster, force_disposition=data["force_disposition"])
+    assert result["valid"], result["errors"]
+    assert result["total_points"] == 1960
