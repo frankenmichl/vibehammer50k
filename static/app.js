@@ -1475,7 +1475,7 @@ function rosterFromResult(r) {
       enhancement: u.enhancement ? u.enhancement.name : null,
       attached_to: u.attached_to || null, loadout: u.loadout || "", role: u.role || "",
       // wargear chosen in the editor ({id: count}); the rest is filled in by the check
-      wargear: u.wargear && u.wargear.choices ? { ...u.wargear.choices } : null,
+      wargear: u.wargear && u.wargear.choices && Object.keys(u.wargear.choices).length ? { ...u.wargear.choices } : null,
     })),
   };
 }
@@ -1910,6 +1910,7 @@ function editAction(e) {
     }
     if (act === "wg-reset") {
       u.wargear = null;
+      u.loadout = "";   // else the old text would be read in again
       return rerenderEditCards();
     }
     if (act === "warlord") {

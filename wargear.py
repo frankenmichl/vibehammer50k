@@ -177,3 +177,122 @@ def complete_wargear(faction_id: str, unit_id: str, models: int, choices: dict) 
               for g in done.get("groups") or []]
     summary = ", ".join(f"{n}x {name(wid)}" for wid, n in sorted(counts.items(), key=lambda kv: name(kv[0]).casefold()))
     return {"choices": choices, "counts": counts, "groups": groups, "summary": summary}, []
+
+
+# --- Reading the AI's free-text wargear -------------------------------------------
+# Models write loadouts freely: "Gauss blaster" (meaning the whole unit),
+# "2x Plasmacyte", "Thunder Hammer (2), Twin lightning claws (3)", profile names
+# in brackets ("Staff of light [Ranged]"), separated by , ; / + or "and".
+# We match names against the unit's options, take counts where given (a name
+# without a count means as many as allowed), let the rules data complete it,
+# and drop choices that can't go together. Nothing usable: the standard loadout.
+import re as _re
+from itertools import combinations as _combinations
+
+_SPLIT = _re.compile(r"\s*(?:,|;|/|\band\b)\s*", _re.I)
+_BUNDLE = _re.compile(r"\s*(?:\+|\bwith\b|&)\s*", _re.I)   # "3x Thunder Hammer + Storm shield": one count
+_COUNT = [_re.compile(r"^(\d+)\s*[x×]\s*(.+)$", _re.I), _re.compile(r"^(.+?)\s*[x×]\s*(\d+)$", _re.I),
+          _re.compile(r"^(.+?)\s*\((\d+)\)$")]
+
+
+def _norm(text: str) -> str:
+    text = _re.sub(r"\[[^\]]*\]", " ", text.replace("’", "'"))
+    text = _re.sub(r"[^a-z0-9' -]+", " ", text.lower())
+    return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+                    for w in text.split())
+
+
+def _counted(part: str) -> tuple[str, int | None]:
+    for i, rx in enumerate(_COUNT):
+        m = rx.match(part)
+        if m:
+            a, b = m.groups()
+            return ((b, int(a)) if i == 0 else (a, int(b)))
+    return part, None
+
+
+def _parts(loadout: str) -> list[tuple[str, int | None]]:
+    out = []
+    for raw in _SPLIT.split(loadout or ""):
+        group = [_counted(_re.sub(r"\[[^\]]*\]", "", p).strip(" .-")) for p in _BUNDLE.split(raw)]
+        group = [(t.strip(), n) for t, n in group if t.strip()]
+        # a count on the first or last item of "A + B" counts for all of them
+        shared = group[0][1] if group and group[0][1] is not None else (group[-1][1] if group else None)
+        out += [(t, n if n is not None else shared) for t, n in group]
+    return out
+
+
+def _bundles(faction_id: str, unit_id: str) -> dict[str, set[str]]:
+    """Items that come together in one choice ("Storm shield + Thunder Hammer"):
+    naming one brings the others along."""
+    try:
+        ds = dataset()
+        view = ds.units.get_in_faction(unit_id, faction_id) or ds.units.get_in_faction(unit_id, unit_faction(faction_id))
+        slots = ((ds.unit_composition_of(view.raw) or {}).get("loadout") or {}).get("slots") or [] if view else []
+    except Exception:
+        return {}
+    out: dict[str, set[str]] = {}
+    for slot in slots:
+        for choice in slot.get("choices") or []:
+            ids = {i["id"] for i in choice}
+            if len(ids) > 1:
+                for i in ids:
+                    out.setdefault(i, set()).update(ids - {i})
+    return out
+
+
+def interpret_loadout(faction_id: str, unit_id: str, models: int, loadout: str) -> dict | None:
+    """Free text -> a completed wargear dict (as from the editor), or None if it
+    names nothing choosable (then the standard loadout applies)."""
+    if not loadout:
+        return None
+    try:
+        b = wargear_bounds(faction_id, unit_id, models)
+    except Exception:
+        return None
+    items = {_norm(i["name"]): i for i in b["items"]}
+    switched = {wid: g for g in b["uniform"] for o in g["options"] for wid in o["set"]}
+    named_options: dict[int, list[dict]] = {}   # whole-unit group -> options the text named
+    choices: dict[str, int] = {}
+    for text, count in _parts(loadout):
+        key = _norm(text)
+        if not key:
+            continue
+        item = items.get(key) or next((i for k, i in items.items() if key in k or k in key), None)
+        if item is None or item["min"] == item["max"]:
+            continue                      # unknown, or fixed wargear: nothing to choose
+        if item["id"] in switched:        # whole-unit choice: that option for everyone
+            group = switched[item["id"]]
+            option = next(o for o in group["options"] if o["set"].get(item["id"]))
+            named = named_options.setdefault(id(group), [])
+            if option not in named:
+                named.append(option)
+            for wid, n in option["set"].items():
+                if wid not in choices or n:
+                    choices[wid] = n
+            continue
+        n = max(item["min"], min(item["max"], count if count is not None else item["max"]))
+        choices[item["id"]] = n
+        by_id = {i["id"]: i for i in b["items"]}
+        for partner in _bundles(faction_id, unit_id).get(item["id"], ()):
+            if partner not in choices and partner in by_id and by_id[partner]["min"] != by_id[partner]["max"]:
+                choices[partner] = min(n, by_id[partner]["max"])
+    if not choices:
+        return None
+    # Everything, else the largest combinations of the choices that still go together.
+    ids = list(choices)
+    for size in range(len(ids), 0, -1):
+        for keep in _combinations(ids, size):
+            done, _ = complete_wargear(faction_id, unit_id, models, {k: choices[k] for k in keep})
+            if done:
+                # Several whole-unit options named ("5x Gauss blaster, 5x Tesla carbine"):
+                # say which one the unit got, so the player can split the squad instead.
+                done["mixed"] = [
+                    {"named": [o["label"] for o in opts],
+                     "chosen": next((o["label"] for o in opts
+                                     if all(done["counts"].get(w, 0) == n for w, n in o["set"].items() if n)), None)}
+                    for opts in named_options.values() if len(opts) > 1]
+                return done
+        if len(ids) > 6 and size < len(ids) - 2:
+            break                         # don't search forever on odd input
+    return None

@@ -12,7 +12,7 @@ from database import (
     fetch_units_for_faction,
 )
 from factions import allows_unit, dataset, label, rules_faction, section_of, unit_faction
-from wargear import complete_wargear, options_line
+from wargear import complete_wargear, interpret_loadout, options_line
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, get_notebook, load_inventory, models_for_loadout, unit_builds
@@ -302,6 +302,7 @@ def validate_and_price_roster(
         # Wargear chosen in the editor: complete it to a legal loadout (the free
         # text from the model stays as it is, unchecked).
         wargear = None
+        written = loadout          # what the model (or player) wrote, for the builds check
         choices = entry.get("wargear")
         if isinstance(choices, dict) and choices:
             clean = {str(k): n for k, v in choices.items() if (n := _as_int(v)) is not None and n >= 0}
@@ -309,6 +310,17 @@ def validate_and_price_roster(
             if wargear is None:
                 errors.append(f"'{name}': this wargear isn't possible ({'; '.join(reasons)}).")
             else:
+                loadout = written = wargear["summary"]
+        elif loadout:
+            # Free text (from the model): read it against the unit's options and
+            # complete it to a legal loadout; unreadable text stays as it is.
+            wargear = interpret_loadout(faction_id, u_id, requested_models, loadout)
+            for mix in (wargear or {}).get("mixed") or []:
+                warnings.append(_mixed_hint(name, requested_models, pts, opts, mix))
+            if wargear is None:
+                # Only fixed weapons named (or nothing readable): the standard loadout.
+                wargear, _ = complete_wargear(faction_id, u_id, requested_models, {})
+            if wargear is not None:
                 loadout = wargear["summary"]
 
         # Enhancement on this unit
@@ -331,12 +343,12 @@ def validate_and_price_roster(
         # Built models can only use what is glued on (magnetized ones anything).
         inv_entry = inv_full_lookup.get(u_id, {})
         builds = unit_builds(inv_entry)
-        if inventory_mode in ("battle_ready", "built") and builds and loadout:
+        if inventory_mode in ("battle_ready", "built") and builds and written:
             built_models = available_models(inv_entry.get("models", {}), inventory_mode)
-            fitting = models_for_loadout(builds, built_models, loadout)
+            fitting = models_for_loadout(builds, built_models, written)
             if requested_models > fitting:
                 errors.append(
-                    f"'{name}' loadout '{loadout}': only {fitting} built model(s) can carry it "
+                    f"'{name}' loadout '{written}': only {fitting} built model(s) can carry it "
                     f"(builds: {describe_builds(builds)}), but {requested_models} requested."
                 )
 
@@ -615,7 +627,7 @@ d. Spend the remaining points on upgrades (bigger squads, enhancements) before c
 
 STRICT RULES:
 1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts.
-2. Give every unit a weapon `loadout`, using only its listed Options and respecting its Limits (e.g. "max 1, 2 at 6+ models"). If a unit lists "Builds", only that many models can carry each glued loadout (magnetized models can carry anything).
+2. Give every unit a weapon `loadout`: only the options you choose, with how many models take each, using only its listed Options and respecting its Limits (e.g. "max 1, 2 at 6+ models"). Write it like "2x Plasmacyte" or "3x Thunder Hammer + Storm shield, 2x Twin lightning claws"; a weapon without a number means the whole unit takes it ("Tesla carbine"). If a unit lists "Builds", only that many models can carry each glued loadout (magnetized models can carry anything).
 3. Enhancements: at most {enhancement_limit(battle_size)}, only from your chosen detachments, only on non-Epic-Hero CHARACTERs, each at most once, one per CHARACTER. Use them to fill leftover points.
 4. Exactly ONE unit marked "Warlord-eligible" has "is_warlord": true (a "Supreme Commander" in the list must be the Warlord).
 5. A Leader may join a unit listed in its "Can lead". Put "attached_to" on the LEADER's entry, set to the unit_id of the unit it leads (that unit must also be in the roster). Never put "attached_to" on the led unit.
@@ -628,7 +640,7 @@ STRICT RULES:
       "unit_id": "exact_id",
       "models": 6,
       "is_warlord": false,
-      "loadout": "Recommended weapon loadout",
+      "loadout": "Chosen wargear with counts, e.g. 2x Plasmacyte",
       "role": "e.g. Primary Damage Core / Anti-Tank / Scoring",
       "enhancement": null,
       "attached_to": null
@@ -880,6 +892,22 @@ class ArmyContext:
         for name, value in list(locals().items()):
             if name != "self":
                 setattr(self, name, value)
+
+
+def _mixed_hint(name: str, models: int, pts: int, opts: list[dict], mix: dict) -> str:
+    """'Immortals can't mix Gauss blaster and Tesla carbine: all 10 took Gauss blaster.
+    For both, field two squads of 5 (same points).'"""
+    named = " and ".join(mix["named"])
+    hint = f"'{name}' can't mix {named}: all {models} took {mix['chosen'] or mix['named'][0]}."
+    half = models // 2
+    halves = [o for o in opts if o["models_min"] <= half <= o["models"] and o["unit_count_min"] <= 1]
+    if models % 2 == 0 and halves:
+        extra = 2 * halves[0]["points"] - pts
+        cost = "same points" if extra == 0 else (f"{extra} pts more" if extra > 0 else f"{-extra} pts less")
+        hint += f" For both, field two squads of {half} ({cost})."
+    else:
+        hint += " For both, field two smaller squads."
+    return hint
 
 
 async def generate_army_list(
