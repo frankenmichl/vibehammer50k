@@ -1311,6 +1311,102 @@ const savedListsClick = async e => {
   }
 };
 
+// --- 📱 Entering the list in the official GW app -------------------------------------
+// The list in the app's order and wording, as a checklist to tick off while typing it
+// in. Ticks are remembered per list, so switching apps on the iPad loses nothing.
+let gwExport = null;
+
+function gwTicksKey() {
+  const units = (lastGeneratedRoster.units || []).map(u => u.unit_id + u.models).join(",");
+  return "vibehammer.gwticks." + (currentSaved ? currentSaved.id : units);
+}
+
+function gwTicks() {
+  try { return new Set(JSON.parse(localStorage.getItem(gwTicksKey())) || []); } catch { return new Set(); }
+}
+
+function saveGwTicks(ticks) {
+  try { localStorage.setItem(gwTicksKey(), JSON.stringify([...ticks])); } catch { /* not remembered */ }
+}
+
+async function openGwExport() {
+  if (!lastGeneratedRoster || !lastGenerateParams) return;
+  const dialog = document.getElementById("gw-dialog");
+  const select = document.getElementById("gw-language");
+  if (!select.options.length) {
+    const langs = await (await fetch("/api/export/gw/languages")).json();
+    select.innerHTML = langs.map(l => `<option value="${esc(l.code)}">${esc(l.name)}</option>`).join("");
+    restoreField("gw-language");
+  }
+  dialog.showModal();
+  renderGwExport();
+}
+
+async function renderGwExport() {
+  const body = document.getElementById("gw-body");
+  body.innerHTML = `<p class="data-note">Loading…</p>`;
+  const res = await fetch("/api/export/gw", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      faction_id: lastGenerateParams.faction_id, roster: lastGeneratedRoster,
+      language: document.getElementById("gw-language").value,
+      name: currentSaved && currentSaved.name ? currentSaved.name : "",
+    }),
+  });
+  gwExport = await readJson(res);
+  if (!res.ok) {
+    body.innerHTML = `<div class="warn-box">${esc(gwExport.detail || res.statusText)}</div>`;
+    return;
+  }
+  const ticks = gwTicks();
+  const step = (key, html) => `
+    <label class="gw-step${ticks.has(key) ? " done" : ""}"><input type="checkbox" data-tick="${esc(key)}" ${ticks.has(key) ? "checked" : ""}>
+      <div>${html}</div></label>`;
+  const head = gwExport.header.filter(Boolean);
+  let html = `<div class="gw-section"><h4>Army</h4>${head.slice(1).map((h, i) => step(`h${i}`, esc(h))).join("")}</div>`;
+  let n = 0;
+  for (const s of gwExport.sections) {
+    html += `<div class="gw-section"><h4>${esc(s.title)}</h4>`;
+    for (const g of s.groups) {
+      if (g.title) html += `<div class="gw-group">${esc(g.title)}</div>`;
+      for (const u of g.units) {
+        html += step(`u${n++}-${u.unit_id}`, `<strong>${esc(u.title)}</strong>
+          <pre class="gw-lines">${u.lines.map(esc).join("\n")}</pre>`);
+      }
+    }
+    html += `</div>`;
+  }
+  body.innerHTML = html;
+  updateGwProgress();
+}
+
+function updateGwProgress() {
+  const boxes = [...document.querySelectorAll("#gw-body input[data-tick]")];
+  const done = boxes.filter(b => b.checked).length;
+  document.getElementById("gw-progress").textContent = `${done} of ${boxes.length} done.`;
+}
+
+document.getElementById("gw-body").addEventListener("change", e => {
+  const box = e.target.closest("input[data-tick]");
+  if (!box) return;
+  const ticks = gwTicks();
+  if (box.checked) ticks.add(box.dataset.tick); else ticks.delete(box.dataset.tick);
+  saveGwTicks(ticks);
+  box.closest(".gw-step").classList.toggle("done", box.checked);
+  updateGwProgress();
+});
+document.getElementById("gw-language").addEventListener("change", () => {
+  rememberField("gw-language");
+  renderGwExport();
+});
+document.getElementById("gw-copy").addEventListener("click", async () => {
+  if (!gwExport || !gwExport.text) return;
+  const ok = await copyText(gwExport.text);
+  if (ok) alert("Copied, in the GW app's layout.");
+  else showCopyFallback(gwExport.text);
+});
+document.getElementById("gw-close").addEventListener("click", () => document.getElementById("gw-dialog").close());
+
 // --- Manual editing of a list ------------------------------------------------------
 // The app checks every change with the same rules as generated lists
 // (/api/validate); no AI involved. Saving keeps the edit as a new list.
@@ -1737,6 +1833,7 @@ function renderRoster(data, out) {
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">
         <button class="copy-btn" onclick="copyRosterText()">📋 Copy List</button>
+        ${(data.units || []).length ? `<button class="copy-btn" onclick="openGwExport()" title="The list in the GW app's order, to enter it there">📱 For the GW app</button>` : ""}
         ${(data.units || []).length ? `<button class="copy-btn" onclick="startEditing()" title="Change sizes, enhancements, leaders, Warlord; the app checks every change">✏️ Edit</button>` : ""}
         ${(data.units || []).length ? `<button class="copy-btn" id="explain-btn" onclick="explainRoster()" title="Ask the model why this list works and where it is weak (one more model call)">🧠 Explain</button>` : ""}
       </div>

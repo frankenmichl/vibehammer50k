@@ -67,6 +67,16 @@ def base_of(faction_id: str) -> str | None:
     return custom_factions().get(faction_id, {}).get("base")
 
 
+@lru_cache(maxsize=1)
+def wargear_names() -> dict[str, str]:
+    """Names of non-weapon wargear ("nullstone-field-generator-aura" ->
+    "Nullstone Field Generator (Aura)"); weapons are in the weapons table."""
+    try:
+        return {w["id"]: w["name"] for w in dataset().wargear if w.get("name")}
+    except Exception:
+        return {}
+
+
 def name_of(faction_id: str) -> str:
     custom = custom_factions().get(faction_id)
     if custom:

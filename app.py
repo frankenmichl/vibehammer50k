@@ -25,6 +25,8 @@ from inventory import (add_custom_faction, delete_custom_faction, get_faction_mo
 from factions import (allows_unit, base_of, chapters_of, custom_factions, group_of, is_chapter_army, is_custom,
                       known_base, label, name_of, new_custom_id, rules_faction, unit_faction)
 from list_builder import ArmyContext, explain_army_list, generate_army_list
+from gw_export import gw_export
+from list_import import _languages as gw_language_packs
 from wargear import wargear_options
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
 from meta import get_faction_meta, load_meta_guides, save_faction_meta
@@ -350,6 +352,29 @@ def api_editor_options(faction_id: str):
         "detachments": [{"name": d["name"], "dp": d["detachment_points"] or 0,
                          "dispositions": d["force_dispositions"]} for d in ctx.detachments],
     }
+
+
+# --- Entering a list in the GW app ------------------------------------------------
+class GwExportRequest(BaseModel):
+    faction_id: str
+    roster: dict
+    language: str = "en"
+    name: str = Field(default="", max_length=80)
+
+
+@app.post("/api/export/gw")
+def api_export_gw(req: GwExportRequest):
+    """The list laid out like the GW app's own export (sections, order, labels),
+    as a checklist for entering it by hand, and as text."""
+    if not req.roster.get("units"):
+        raise HTTPException(status_code=400, detail="There is no list to export.")
+    return gw_export(req.faction_id, req.roster, req.language, req.name)
+
+
+@app.get("/api/export/gw/languages")
+def api_export_gw_languages():
+    return [{"code": "en", "name": "English"}] + [
+        {"code": code, "name": pack.get("name", code)} for code, pack in gw_language_packs().items()]
 
 
 # --- Saved lists ---------------------------------------------------------------

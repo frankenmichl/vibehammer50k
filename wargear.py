@@ -23,6 +23,9 @@ def _weapon_names(unit_id: str) -> dict[str, str]:
 def _pretty(weapon_id: str, names: dict[str, str], unit_id: str) -> str:
     if weapon_id in names:
         return names[weapon_id]
+    from factions import wargear_names
+    if weapon_id in wargear_names():
+        return wargear_names()[weapon_id]
     # Ids are often "<weapon>-<unit id>": strip the unit, make it readable.
     base = weapon_id[: -len(unit_id) - 1] if weapon_id.endswith("-" + unit_id) else weapon_id
     return base.replace("-", " ").capitalize()

@@ -1059,6 +1059,86 @@ details.notebook > summary small {
   }
 }
 
+/* --- GW app checklist ------------------------------------------------------------- */
+dialog#gw-dialog {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  width: min(720px, calc(100vw - 24px));
+  max-height: 90vh;
+}
+
+dialog#gw-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.gw-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.gw-head h3 {
+  margin: 0;
+}
+
+.gw-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gw-section h4 {
+  margin: 14px 0 6px;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.gw-group {
+  font-size: 0.8rem;
+  color: #fbbf24;
+  margin: 10px 0 4px;
+}
+
+label.gw-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--row);
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+label.gw-step input {
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  flex: none;
+}
+
+label.gw-step.done {
+  opacity: 0.45;
+}
+
+label.gw-step.done strong {
+  text-decoration: line-through;
+}
+
+pre.gw-lines {
+  margin: 4px 0 0;
+  font-family: inherit;
+  font-size: 0.85rem;
+  color: #d1d5db;
+  white-space: pre-wrap;
+}
+
 /* --- New army dialog ---------------------------------------------------------- */
 dialog#new-army-dialog, dialog.small-dialog {
   background: var(--card);
