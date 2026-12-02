@@ -6,6 +6,7 @@ and the caps on special weapons ("Big shoota: max 1 at 10+ models, 2 at 20+").
 Shown on the list cards and in the editor, and given to the model so it writes
 legal loadouts. Wargear itself is still free text in lists.
 """
+import copy
 from contextlib import closing
 from functools import lru_cache
 
@@ -243,7 +244,25 @@ def _bundles(faction_id: str, unit_id: str) -> dict[str, set[str]]:
 
 def interpret_loadout(faction_id: str, unit_id: str, models: int, loadout: str) -> dict | None:
     """Free text -> a completed wargear dict (as from the editor), or None if it
-    names nothing choosable (then the standard loadout applies)."""
+    names nothing choosable (then the standard loadout applies). Cached: repairs
+    and autofill check the same units hundreds of times."""
+    found = _interpret_cached(faction_id, unit_id, models, loadout or "")
+    return copy.deepcopy(found) if found is not None else None
+
+
+def standard_wargear(faction_id: str, unit_id: str, models: int) -> dict | None:
+    """The unit's standard loadout as a completed wargear dict (cached)."""
+    found = _standard_cached(faction_id, unit_id, models)
+    return copy.deepcopy(found) if found is not None else None
+
+
+@lru_cache(maxsize=4096)
+def _standard_cached(faction_id: str, unit_id: str, models: int) -> dict | None:
+    return complete_wargear(faction_id, unit_id, models, {})[0]
+
+
+@lru_cache(maxsize=4096)
+def _interpret_cached(faction_id: str, unit_id: str, models: int, loadout: str) -> dict | None:
     if not loadout:
         return None
     try:

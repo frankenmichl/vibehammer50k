@@ -65,3 +65,11 @@ def test_no_hint_for_a_clear_choice(client):
         {"unit_id": "overlord", "models": 1, "is_warlord": True},
         {"unit_id": "immortals", "models": 10, "loadout": "Tesla carbine"}]}
     assert not any("can't mix" in w for w in check(client, roster)["warnings"])
+
+
+def test_units_without_wargear_text_get_the_standard_loadout(client):
+    roster = {"detachments": ["Awakened Dynasty"], "units": [
+        {"unit_id": "overlord", "models": 1, "is_warlord": True},
+        {"unit_id": "immortals", "models": 5}]}          # as autofill adds them
+    imm = check(client, roster)["units"][1]
+    assert imm["loadout"] == "5x Close combat weapon, 5x Gauss blaster"

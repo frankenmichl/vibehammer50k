@@ -12,7 +12,7 @@ from database import (
     fetch_units_for_faction,
 )
 from factions import allows_unit, dataset, label, rules_faction, section_of, unit_faction
-from wargear import complete_wargear, interpret_loadout, options_line
+from wargear import complete_wargear, interpret_loadout, options_line, standard_wargear
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, get_notebook, load_inventory, models_for_loadout, unit_builds
@@ -311,15 +311,16 @@ def validate_and_price_roster(
                 errors.append(f"'{name}': this wargear isn't possible ({'; '.join(reasons)}).")
             else:
                 loadout = written = wargear["summary"]
-        elif loadout:
+        else:
             # Free text (from the model): read it against the unit's options and
-            # complete it to a legal loadout; unreadable text stays as it is.
-            wargear = interpret_loadout(faction_id, u_id, requested_models, loadout)
+            # complete it to a legal loadout. No text (units added by autofill) or
+            # only fixed weapons: the standard loadout.
+            wargear = interpret_loadout(faction_id, u_id, requested_models, loadout) if loadout else None
             for mix in (wargear or {}).get("mixed") or []:
                 warnings.append(_mixed_hint(name, requested_models, pts, opts, mix))
             if wargear is None:
                 # Only fixed weapons named (or nothing readable): the standard loadout.
-                wargear, _ = complete_wargear(faction_id, u_id, requested_models, {})
+                wargear = standard_wargear(faction_id, u_id, requested_models)
             if wargear is not None:
                 loadout = wargear["summary"]
 
