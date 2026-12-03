@@ -1836,8 +1836,12 @@ function scheduleValidate() {
   editState.timer = setTimeout(validateEdit, 250);
 }
 
+let validateSeq = 0;
+
 async function validateEdit() {
   if (!editState) return;
+  // Quick taps start several checks; only the newest one's answer is shown.
+  const seq = ++validateSeq;
   const status = document.getElementById("edit-status");
   try {
     const res = await fetch("/api/validate", {
@@ -1849,6 +1853,7 @@ async function validateEdit() {
       }),
     });
     const r = await readJson(res);
+    if (seq !== validateSeq || !editState) return;   // a newer check is on its way
     if (!res.ok) {
       status.textContent = "⚠ " + (r.detail || res.statusText);
       return;
