@@ -57,10 +57,12 @@ def _min_cost(unit: dict, size: int) -> int:
 
 
 def _actions(roster: dict, result: dict, unit_lookup: dict, enhancements: list[dict],
-             staple_rank: dict, avoid: set, touched: set, chapter_ids: frozenset = frozenset()):
+             staple_rank: dict, avoid: set, touched: set, chapter_ids: frozenset = frozenset(),
+             leader_map: dict | None = None):
     """Yield (category, rank, description, unit_id, new_roster) candidates."""
     entries = roster["units"]
     in_roster = {e["unit_id"] for e in entries}
+    led = {e.get("attached_to") for e in entries if e.get("attached_to")}
     want_chapter = bool(chapter_ids) and sum(e["unit_id"] in chapter_ids for e in entries) < MIN_CHAPTER_UNITS
     room = result["points_limit"] - result["total_points"]
 
@@ -103,19 +105,28 @@ def _actions(roster: dict, result: dict, unit_lookup: dict, enhancements: list[d
         for size in _sizes(unit):
             if _min_cost(unit, size) > room:
                 continue
+            entry = {"unit_id": uid, "models": size, "role": "Points fill", "_auto": "added"}
+            # A character joins a unit in the list it can lead (one nobody leads
+            # yet), instead of standing around on its own.
+            is_character = "character" in unit["keywords"].lower()
+            target = next((t for t in (leader_map or {}).get(uid, []) if t in in_roster and t not in led), None)
+            if target:
+                entry["attached_to"] = target
             new = copy.deepcopy(roster)
-            new["units"].append({"unit_id": uid, "models": size, "role": "Points fill", "_auto": "added"})
+            new["units"].append(entry)
+            leads = f" leading {unit_lookup[target]['name']}" if target else ""
             if want_chapter and uid in chapter_ids and uid not in in_roster:
-                # squads before characters: autofill doesn't attach leaders
-                cat, rank = CHAPTER, int("character" in unit["keywords"].lower())
+                # squads first, then characters that can lead someone, then the rest
+                cat, rank = CHAPTER, 0 if not is_character else 1 if target else 2
             else:
                 cat = STAPLE if is_staple else ADD_OTHER
                 rank = staple_rank.get(uid, 99) + (COPY_PENALTY if uid in in_roster else 0)
-            yield (cat, rank, f"Added {size}x {unit['name']}", uid, new)
+            yield (cat, rank, f"Added {size}x {unit['name']}{leads}", uid, new)
 
 
 def autofill(roster: dict, validate: Validator, unit_lookup: dict, enhancements: list[dict],
              staples: list[str], avoid: set, chapter_ids: frozenset = frozenset(),
+             leader_map: dict | None = None,
              ) -> tuple[bool, list[str], list[str], dict, list[str]] | None:
     """Greedily add points until the roster is in its points window.
 
@@ -140,7 +151,7 @@ def autofill(roster: dict, validate: Validator, unit_lookup: dict, enhancements:
 
         trials = []
         for cat, rank, desc, uid, new in _actions(roster, result, unit_lookup, enhancements,
-                                                  staple_rank, avoid, touched, chapter_ids):
+                                                  staple_rank, avoid, touched, chapter_ids, leader_map):
             t_ok, t_errors, t_warnings, t_result = validate(new)
             if any(not e.startswith(UNDER_STRENGTH) for e in t_errors):
                 continue  # illegal, over the limit, or not enough models in the collection

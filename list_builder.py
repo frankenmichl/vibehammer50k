@@ -1073,7 +1073,8 @@ async def generate_army_list(
     staples, avoid_ids = ctx.staples, ctx.avoid_ids
 
     def try_autofill(roster, attempt):
-        filled = autofill(roster, validate, unit_lookup, enhancements, staples, avoid_ids, ctx.chapter_ids)
+        filled = autofill(roster, validate, unit_lookup, enhancements, staples, avoid_ids, ctx.chapter_ids,
+                          leader_map)
         if filled is None:
             return None
         ok, errors, warnings, result, notes = filled

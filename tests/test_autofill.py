@@ -177,3 +177,23 @@ def test_chapter_lists_get_chapter_units_and_new_staples_before_copies():
     added = [u["unit_id"] for u in result["units"][len(roster["units"]):]]
     assert len([a for a in added if a in ctx.chapter_ids]) >= 2
     assert "terminator-assault-squad" not in added
+
+
+def test_added_characters_lead_a_unit():
+    """Iron Hands' only chapter units are characters; added on their own they
+    stood around without a unit to lead."""
+    from list_builder import ArmyContext
+
+    def unit(uid, n=1, **extra):
+        return {"unit_id": uid, "models": n, **extra}
+    ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        unit("librarian-in-phobos-armour", is_warlord=True, attached_to="incursor-squad"), unit("incursor-squad", 10),
+        unit("scout-squad", 10), unit("eradicator-squad-with-melta-rifles", 6), unit("terminator-assault-squad", 10),
+        unit("storm-speeder-thunderstrike"), unit("impulsor")]}
+    ok, _, _, result, notes = autofill(roster, ctx.validate, ctx.unit_lookup, ctx.enhancements, ctx.staples,
+                                       ctx.avoid_ids, ctx.chapter_ids, ctx.leader_map)
+    assert ok
+    added_characters = [u for u in result["units"][len(roster["units"]):] if u["unit_id"] in ctx.chapter_ids]
+    assert added_characters and all(u.get("attached_to") for u in added_characters)
+    assert any(" leading " in n for n in notes)
