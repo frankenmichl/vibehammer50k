@@ -192,3 +192,15 @@ def test_other_games_with_a_game_pack(page, api):
     assert page.locator("#builder-faction option", has_text="Sons of Horus").count() == 0
 
 
+
+
+def test_choices_are_remembered_across_reloads(page, api):
+    """Remembered fields (army, settings) come back after a reload."""
+    open_tab(page, "tab-inventory")
+    options = page.locator("#faction-select option").evaluate_all("os => os.map(o => o.value)")
+    choice = options[min(3, len(options) - 1)]
+    page.select_option("#faction-select", choice)
+    page.wait_for_load_state("networkidle")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    assert page.locator("#faction-select").input_value() == choice

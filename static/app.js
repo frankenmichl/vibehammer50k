@@ -594,7 +594,7 @@ async function applyServerConfig() {
 
 async function init() {
   await applyServerConfig();
-  await loadSettings();
+  await loadAppSettings();
   ["llm-provider", "ollama-think", "inventory-mode", "opponent-notes", "points-limit", "use-player-rules"].forEach(restoreField);
   // Remembered server URLs only where the server allows choosing them.
   ["ollama-url", "openai-url"].forEach(id => { if (!document.getElementById(id).dataset.locked) restoreField(id); });
@@ -2656,7 +2656,7 @@ document.querySelectorAll("[data-army-kind]").forEach(b =>
 // --- Settings and game packs (other games) ---------------------------------------------
 let appSettings = { other_games: false };
 
-async function loadSettings() {
+async function loadAppSettings() {   // the server's settings (other games...)
   try {
     appSettings = await (await fetch("/api/settings")).json();
   } catch {
