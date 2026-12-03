@@ -68,6 +68,10 @@ it runs; this file holds the rules for working on it.
 - `make test` runs the suite (no LLM or network needed; LLMs are faked).
 - `make e2e` runs browser tests (headless Chromium, installed into `.venv/`);
   run it after UI changes, and look at the screenshots in `e2e-results/`.
+- `make screenshots` retakes the pictures in `docs/images/` for
+  `docs/manual.md` from a demo collection; do it when the UI changes visibly,
+  and keep the manual in step. Datasheet profiles are hidden in them (no rules
+  texts in the repo).
 - `make eval` checks a change with the real model over several armies and
   writes a summary table to `eval-results/`. Compare before and after.
 - `make dev` runs the app with auto-reload; `make image` / `make container` for

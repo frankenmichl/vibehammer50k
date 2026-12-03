@@ -13,12 +13,13 @@ LAN_PREFIX ?= 192.168.1.
 BIND ?= $(or $(shell ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $$4); print $$4}' | grep -F -m1 '$(LAN_PREFIX)'),127.0.0.1)
 PORT ?= 8000
 
-.PHONY: help install install-dev install-e2e db run dev test e2e eval clean distclean image container update backup
+.PHONY: help install install-dev install-e2e db run dev test e2e screenshots eval clean distclean image container update backup
 
 help:
 	@echo "make install    create .venv and install requirements"
 	@echo "make test       run the test suite (installs pytest on first use)"
 	@echo "make e2e        browser tests with a headless Chromium (installs it into .venv on first use)"
+	@echo "make screenshots  pictures for docs/manual.md from a demo collection"
 	@echo "make eval       build lists for several armies with the real model (slow; see eval.py)"
 	@echo "make db         build wh40k.db from the wh40kdc dataset"
 	@echo "make run        start the app on http://$(BIND):$(PORT)"
@@ -50,14 +51,26 @@ test: $(DEV_STAMP)
 
 install-e2e: $(E2E_STAMP)
 
+# Emoji for screenshots: Noto Color Emoji (SIL Open Font License), only for the
+# test browser via its own fontconfig file; nothing is installed system-wide.
+EMOJI_FONT_URL := https://github.com/google/fonts/raw/main/ofl/notocoloremoji/NotoColorEmoji-Regular.ttf
+export FONTCONFIG_FILE := $(CURDIR)/$(VENV)/fonts/fonts.conf
+
 $(E2E_STAMP): $(DEV_STAMP) requirements-e2e.txt
 	$(BIN)/pip install -r requirements-e2e.txt
 	$(BIN)/playwright install chromium
+	mkdir -p $(VENV)/fonts
+	curl -fsSL -o $(VENV)/fonts/NotoColorEmoji.ttf $(EMOJI_FONT_URL)
+	printf '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n  <dir>%s</dir>\n</fontconfig>\n' "$(CURDIR)/$(VENV)/fonts" > $(VENV)/fonts/fonts.conf
 	touch $(E2E_STAMP)
 
 # Browser tests: start the app on a copy of the test data and click through it.
 e2e: $(E2E_STAMP) wh40k.db
 	$(BIN)/python -m pytest e2e $(ARGS)
+
+# Pictures for docs/manual.md, taken from a demo collection (no rules texts).
+screenshots: $(E2E_STAMP) wh40k.db
+	MANUAL_SCREENSHOTS=1 $(BIN)/python -m pytest e2e/test_manual.py $(ARGS)
 
 # Real model runs, one army after another; results in eval-results/ (git-ignored).
 # E.g. make eval ARGS="--armies blood-angels space-wolves"

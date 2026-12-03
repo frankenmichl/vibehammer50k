@@ -31,8 +31,14 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="session")
-def server(tmp_path_factory):
-    data = tmp_path_factory.mktemp("data")
+def data_dir(tmp_path_factory):
+    """The app's data folder for this session (collection, lists, notebooks)."""
+    return tmp_path_factory.mktemp("data")
+
+
+@pytest.fixture(scope="session")
+def server(data_dir):
+    data = data_dir
     db = ROOT / "wh40k.db"
     if not db.exists():
         pytest.skip("wh40k.db missing: run make db")

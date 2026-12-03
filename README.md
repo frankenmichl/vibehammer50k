@@ -1,6 +1,7 @@
 # Vibehammer 50.000
 
-A local web app for Warhammer 40,000 (11th edition) players:
+A local web app for Warhammer 40,000 (11th edition) players. **New here? The
+[manual](docs/manual.md) shows everything with pictures.**
 
 - **Army Inventory** – track, per unit, how many models are battle ready, built
   or still on the sprue, plus magnetized/static wargear and notes
