@@ -37,7 +37,8 @@ def _labels(language: str) -> dict:
     return {
         "points": pack["points"], "detachment_points": pack["detachment_points"], "and": pack.get("and", "and"),
         "warlord": pack.get("warlord", "Warlord"),
-        "enhancement": pack.get("enhancement", "Verbesserung" if language == "de" else "Enhancement"),
+        # Only terms seen in real exports (AGENTS.md); unknown ones stay English.
+        "enhancement": pack.get("enhancement", "Enhancement"),
         "attached_unit": pack.get("attached_unit", "Attached Unit"),
         "attached_as": pack.get("attached_as", "Attached as"),
         "roles": {**ENGLISH["roles"], **flip(pack.get("roles"))},
@@ -55,10 +56,6 @@ def _points(n, labels) -> str:
 
 def _sort_key(name: str) -> str:
     return name.replace("’", "'").casefold()
-
-
-def _section(keywords: str) -> str:
-    return section_of(keywords)
 
 
 def _unit_info(faction_id: str, unit_ids: set[str]) -> dict[str, dict]:
@@ -183,11 +180,11 @@ def gw_export(faction_id: str, result: dict, language: str = "en", name: str = "
         return f"{labels['roles'].get(role, role)} ({labels['roles']['Character']})"
 
     def bodyguard_label(j: int) -> str:
-        kind = labels["roles"].get("Battleline") if _section(info[units[j]["unit_id"]]["keywords"]) == "BATTLELINE" else None
+        kind = labels["roles"].get("Battleline") if section_of(info[units[j]["unit_id"]]["keywords"]) == "BATTLELINE" else None
         return labels["roles"]["Bodyguard"] + (f" ({kind})" if kind else "")
 
     # The app orders attached units by their bodyguard: battleline first, then by name.
-    guards = sorted(groups_by_guard, key=lambda j: (SECTION_ORDER.index(_section(info[units[j]["unit_id"]]["keywords"])),
+    guards = sorted(groups_by_guard, key=lambda j: (SECTION_ORDER.index(section_of(info[units[j]["unit_id"]]["keywords"])),
                                                     _sort_key(units[j]["name"])))
     sections = []
     if guards:
@@ -201,7 +198,7 @@ def gw_export(faction_id: str, result: dict, language: str = "en", name: str = "
     rest: dict[str, list[dict]] = {}
     for i, u in enumerate(units):
         if i not in used:
-            rest.setdefault(_section(info[u["unit_id"]]["keywords"]), []).append(u)
+            rest.setdefault(section_of(info[u["unit_id"]]["keywords"]), []).append(u)
     for title in SECTION_ORDER[1:]:
         if title in rest:
             ordered = sorted(rest[title], key=lambda u: _sort_key(u["name"]))

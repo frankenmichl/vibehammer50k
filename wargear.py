@@ -7,7 +7,9 @@ Shown on the list cards and in the editor, and given to the model so it writes
 legal loadouts. Wargear itself is still free text in lists.
 """
 import copy
+import re as _re
 from contextlib import closing
+from itertools import combinations as _combinations
 from functools import lru_cache
 
 from factions import dataset, unit_faction
@@ -187,8 +189,6 @@ def complete_wargear(faction_id: str, unit_id: str, models: int, choices: dict) 
 # We match names against the unit's options, take counts where given (a name
 # without a count means as many as allowed), let the rules data complete it,
 # and drop choices that can't go together. Nothing usable: the standard loadout.
-import re as _re
-from itertools import combinations as _combinations
 
 _SPLIT = _re.compile(r"\s*(?:,|;|/|\band\b)\s*", _re.I)
 _BUNDLE = _re.compile(r"\s*(?:\+|\bwith\b|&)\s*", _re.I)   # "3x Thunder Hammer + Storm shield": one count
