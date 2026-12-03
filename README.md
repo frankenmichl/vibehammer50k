@@ -189,6 +189,11 @@ In a container, publish the port on localhost only (`127.0.0.1:8000:8000` in
 When others can reach the app, also set `VIBEHAMMER_LOCK_LLM_URLS=1`: otherwise
 anyone can make the server send requests to an address of their choice.
 
+Other web pages can't change your data through your browser: every request
+that changes something must carry an `X-Vibehammer: 1` header, which forms on
+other sites can't send. Scripts and tools that call the API directly need to
+send it too.
+
 ## Tests
 
 ```sh

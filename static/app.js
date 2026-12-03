@@ -1,3 +1,12 @@
+// Every request that changes data carries X-Vibehammer: 1; the server rejects
+// ones without it, so other web pages can't send them through your browser.
+const plainFetch = window.fetch.bind(window);
+window.fetch = (url, options = {}) => {
+  const method = (options.method || "GET").toUpperCase();
+  if (method === "GET" || method === "HEAD") return plainFetch(url, options);
+  return plainFetch(url, { ...options, headers: { ...(options.headers || {}), "X-Vibehammer": "1" } });
+};
+
 let currentFaction = "";
 let allUnits = [];
 let onlyOwned = false;

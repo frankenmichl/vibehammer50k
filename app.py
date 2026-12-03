@@ -35,6 +35,21 @@ from list_import import describe_list, from_newrecruit, import_list
 app = FastAPI(title="Vibehammer 50.000")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+# Cross-site request forgery: a web page you visit could make your browser send
+# requests to the app on your network (a hidden form restoring a backup, say).
+# Every request that changes something must carry this header; forms on other
+# sites can't set it, and other sites' scripts would need CORS, which the app
+# never grants. Unlike checking Origin, this works behind any reverse proxy.
+CSRF_HEADER = "x-vibehammer"
+
+
+@app.middleware("http")
+async def require_app_header(request: Request, call_next):
+    if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.startswith("/api/") \
+            and request.headers.get(CSRF_HEADER) != "1":
+        return JSONResponse({"detail": "Requests that change data must come from the app."}, status_code=403)
+    return await call_next(request)
+
 
 @app.exception_handler(DatabaseMissingError)
 async def database_missing_handler(request: Request, exc: DatabaseMissingError):

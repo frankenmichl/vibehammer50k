@@ -47,7 +47,7 @@ def write_inventory(data_files):
 def client():
     from fastapi.testclient import TestClient
     from app import app
-    return TestClient(app)
+    return TestClient(app, headers={"X-Vibehammer": "1"})   # as the app's own frontend sends
 
 
 @pytest.fixture
