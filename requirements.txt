@@ -1,6 +1,9 @@
-fastapi>=0.100
-pydantic>=2
-uvicorn[standard]
-httpx
-anthropic>=2
+# Upper bounds keep a container build from pulling in a new major version with
+# breaking changes. wh40kdc (the rules data) stays open: `make update` and the
+# container fetch new points and rules as they come out.
+fastapi>=0.100,<1
+pydantic>=2,<3
+uvicorn[standard]>=0.30,<1
+httpx>=0.27,<1
+anthropic>=2,<3
 wh40kdc
