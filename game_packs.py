@@ -1,4 +1,5 @@
-"""Game packs: the player's own data for games the app has no rules data for
+"""Game packs (a preview: the format may still change; bump VERSION and keep
+importing older versions when it does): the player's own data for games the app has no rules data for
 (Horus Heresy, Kill Team, The Old World...), to share with others as a file.
 
 A pack holds what inventory and list building need, and nothing else: names

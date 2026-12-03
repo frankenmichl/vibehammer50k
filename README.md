@@ -20,9 +20,10 @@ A local web app for Warhammer 40,000 (11th edition) players. **New here? The
   can be shown the way the app lays it out (same sections, same order, English
   or German labels) as a checklist to tick off while typing it in there, or
   copied as text in the app's export format.
-- **Other games** – collect armies of any game (Horus Heresy, Kill Team…) with
-  game packs you make or import: names, sections, squad sizes and points, no
-  rules texts. Switch it on in ⚙️ Settings.
+- **Other games (preview)** – collect armies of any game (Horus Heresy, Kill
+  Team…) and build their lists, with game packs you make or import: names,
+  sections, squad sizes, wargear and points, no rules texts. Switch it on in
+  ⚙️ Settings. Still in progress: the pack format may change.
 
 Lists, the unit picker and the inventory all use the app's order: characters,
 battleline, dedicated transports, fortifications, other datasheets,

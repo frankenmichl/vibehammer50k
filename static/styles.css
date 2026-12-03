@@ -179,6 +179,17 @@ button.add-own-unit {   /* beats .primary-btn { width: 100% } further down */
 }
 
 /* Settings and the game pack editor */
+.preview-badge {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fbbf24;
+  font-size: 0.7rem;
+  vertical-align: middle;
+}
+
+.preview-note {
+  color: #fbbf24;
+}
+
 .setting-toggle {
   display: flex;
   gap: 10px;

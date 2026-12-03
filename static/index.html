@@ -224,7 +224,9 @@
   <!-- TAB 3: DATA: backups, rules data, about -->
   <div id="tab-games" class="tab-panel">
     <section class="panel-box data-section">
-      <h2>🎲 Other games</h2>
+      <h2>🎲 Other games <span class="badge preview-badge">Preview</span></h2>
+      <p class="data-note preview-note">A preview: the pack format and the list checks may still change, so export
+        your packs now and then. Feedback and ideas are welcome as GitHub issues.</p>
       <p class="data-note">Game packs for games the app has no rules data for: Horus Heresy, Kill Team,
         The Old World… A pack holds factions and units with their sections, squad sizes and points, everything
         you need for your collection and lists, and <strong>no rules texts</strong>. Export one to share it,
@@ -243,15 +245,16 @@
 
   <div id="tab-data" class="tab-panel">
     <section class="panel-box data-section">
-      <h2>🎲 Other games</h2>
+      <h2>🎲 Other games <span class="badge preview-badge">Preview</span></h2>
       <label class="setting-toggle"><input type="checkbox" id="setting-other-games">
-        <span>Track armies of other games (Horus Heresy, Kill Team…) with game packs you make or import.
-          Adds a 🎲 Games tab.</span></label>
+        <span>Track armies of other games (Horus Heresy, Kill Team…) and build their lists, with game packs you
+          make or import. Adds a 🎲 Games tab.<br><small>A preview: it works, but the pack format and the list
+          checks may still change. Export the packs you make now and then.</small></span></label>
     </section>
     <section class="panel-box data-section">
       <h2>💾 Backups</h2>
       <p class="data-note">A backup file holds everything you entered: collection, own armies, stars,
-        hobby notebooks, saved lists and your edits to the meta briefing. Keep it somewhere safe (cloud, NAS…).</p>
+        hobby notebooks, saved lists, game packs and your edits to the meta briefing. Keep it somewhere safe (cloud, NAS…).</p>
       <div id="backup-current" class="data-note"></div>
       <div class="data-buttons">
         <a class="primary-btn" id="backup-download" href="/api/backup" download>⬇ Download backup</a>

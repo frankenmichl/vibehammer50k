@@ -65,6 +65,10 @@ out to be Raven Guard.
 
 ## Armies of other games
 
+> **Preview.** Support for other games works, but it is new: the pack format
+> and the list checks may still change. Export the packs you make now and then,
+> and tell us on GitHub what your game needs.
+
 Collecting for more than 40k? Switch on **⚙️ Settings → 🎲 Other games**. A
 **🎲 Games** tab appears, and **+ New army** offers **Another game**.
 

@@ -203,6 +203,7 @@ def test_manual_screenshots(page, demo):
     snap(page, "game-pack-editor", page.locator("#game-editor"))
 
     tab(page, "tab-data")
+    page.evaluate("window.scrollTo(0, 0)")
     snap(page, "data")
 
     tab(page, "tab-lists")
