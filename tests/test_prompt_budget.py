@@ -48,3 +48,15 @@ def test_retry_feedback_suggests_concrete_units_for_a_points_gap():
     assert "These fit (points checked by the app)" in feedback
     assert "- terminator-assault-squad: 5 -> 10 models (+170 pts)" in feedback
     assert "Never repeat a cheap unit" in feedback
+
+
+def test_chapters_without_own_meta_are_asked_for_chapter_units():
+    """Real runs built the same generic list for Blood Angels, Space Wolves and
+    Iron Hands, without a single chapter unit."""
+    ctx = ArmyContext("blood-angels", 2000, "shopping", None, None)
+    assert "The player plays Blood Angels" in ctx.chapter_note
+    assert "at least two Blood Angels units" in ctx.chapter_note
+    marked = [line for line in ctx.prompt_candidates if "CHAPTER UNIT" in line]
+    assert any("Sanguinary Guard" in line for line in marked)
+    assert not any("Wolf" in line for line in marked)           # only this chapter's units
+    assert ArmyContext("necrons", 2000, "shopping", None, None).chapter_note == ""

@@ -11,12 +11,12 @@ from database import (
     fetch_leader_attachments,
     fetch_units_for_faction,
 )
-from factions import allows_unit, dataset, label, rules_faction, section_of, unit_faction
+from factions import allows_unit, dataset, is_chapter_army, label, name_of, rules_faction, section_of, unit_faction
 from wargear import complete_wargear, interpret_loadout, options_line, standard_wargear
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, get_notebook, load_inventory, models_for_loadout, unit_builds
-from meta import get_faction_meta
+from meta import get_faction_meta, load_meta_guides
 
 MAX_ATTEMPTS = 4
 # A legal 2000-point answer is 3-7k characters; anything far longer is a runaway.
@@ -600,6 +600,7 @@ def _build_prompts(
     core_names: list[str] = (),
     fixed_detachments: bool = False,
     player_rules: str = "",
+    chapter_note: str = "",
 ) -> tuple[str, str]:
     battle_size = battle_size_for(points_limit)
     if fixed_detachments:
@@ -660,7 +661,7 @@ def _build_prompts(
     system_prompt = f"""You are an expert Warhammer 40,000 (11th Edition) competitive tournament list builder.
 Build an optimized army list for '{faction_id}' to defeat '{opponent_faction}'.
 Battle size: {battle_size}. Points limit: {points_limit} pts (aim for {int(points_limit * 0.96)}-{points_limit} pts).
-{rules_block}{core_block}{meta_block}
+{rules_block}{core_block}{meta_block}{chapter_note}
 {detachment_header}
 {chr(10).join(det_lines) or '- (none available)'}
 
@@ -761,6 +762,15 @@ class ArmyContext:
         unit_lookup = {}
         candidate_parts: list[dict] = []
         meta_text = json.dumps(meta).lower()
+        # A Space Marine chapter without its own meta briefing gets the general
+        # Space Marine one, whose proven units are generic: real runs built the
+        # same list for Blood Angels, Space Wolves and Iron Hands, without a
+        # single chapter unit. Chapter units are marked, kept in full in the
+        # prompt, and the model is asked to include some.
+        chapter = name_of(rules_faction(faction_id)) if is_chapter_army(faction_id) else None
+        guides = load_meta_guides()
+        own_meta = faction_id in guides or rules_faction(faction_id) in guides
+        chapter_unit_names: list[str] = []
         # Units the player starred: the core list they want to play.
         core_ids: list[str] = []
         core_unavailable: list[str] = []
@@ -829,17 +839,27 @@ class ArmyContext:
             w_str += f" | {opts}" if opts else ""
 
             core_str = "★ PLAYER CORE | " if is_core else ""
+            is_chapter_unit = bool(chapter) and u["restricted_to"] == chapter
+            if is_chapter_unit:
+                core_str += "CHAPTER UNIT | "
+                chapter_unit_names.append(u["name"])
             head = (f"- ID: {u_id} | {core_str}{u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
                     f"{stock_str}{gear_constraint}{warlord_str}")
             # Most important first when the prompt must be shortened: the player's
             # core, units the meta briefing names, owned units, then the rest.
-            priority = 0 if is_core else 1 if u["name"].lower() in meta_text else 2 if owned_total else 3
+            priority = 0 if is_core else 1 if (is_chapter_unit or u["name"].lower() in meta_text) else 2 if owned_total else 3
             candidate_parts.append({
                 "full": f"{head}{stat_str}{lead_str}{note_str}{w_str}",
                 "short": f"{head}{lead_str}{note_str}" + (f" | {opts}" if opts else ""),
                 "priority": priority,
             })
         prompt_candidates = fit_candidates(candidate_parts)
+        chapter_note = ""
+        if chapter and chapter_unit_names and not own_meta:
+            chapter_note = (
+                f"\nCHAPTER: The player plays {chapter}. The meta briefing is for Space Marines in general; "
+                f"include at least two {chapter} units (marked CHAPTER UNIT, e.g. "
+                f"{', '.join(chapter_unit_names[:4])}) so the list plays like {chapter}.\n")
 
         def validate(roster):
             if chosen_names and isinstance(roster, dict):
@@ -1033,6 +1053,7 @@ async def generate_army_list(
         core_names=[f"{unit_lookup[c]['name']} ({c})" for c in core_ids],
         fixed_detachments=bool(chosen_names),
         player_rules=get_notebook(faction_id).get("ai_rules", "") if use_player_rules else "",
+        chapter_note=ctx.chapter_note,
     )
     base_messages = [
         {"role": "system", "content": system_prompt},
