@@ -1821,6 +1821,13 @@ details.more summary {
   display: inline;
 }
 
+/* Numbers inside the value ("38 of 90") stay on one line */
+.stat-box strong span {
+  display: inline;
+  font-size: inherit;
+  color: inherit;
+}
+
 .unit-progress {
   display: flex;
   align-items: center;

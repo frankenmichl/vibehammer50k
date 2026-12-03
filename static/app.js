@@ -392,6 +392,11 @@ let chosenDetachments = [];
 let chosenDisposition = null;
 
 // "purge-the-foe" -> "Purge the Foe"
+function prettyBattleSize(id) {
+  return { incursion: "Incursion", "strike-force": "Strike Force", onslaught: "Onslaught",
+           "combat-patrol": "Combat Patrol" }[id] || id || "";
+}
+
 function prettyDisposition(id) {
   const small = new Set(["the", "of", "and", "a", "to"]);
   return id.split("-").map((w, i) => (i && small.has(w)) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
@@ -2011,7 +2016,8 @@ function renderRoster(data, out) {
         <div id="explain-detachment" style="font-size:0.85rem; margin-top:4px;"></div>
         <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">
           Points: <strong style="color:${data.valid ? "#10b981" : "#f87171"};">${esc(data.total_points)} / ${esc(data.points_limit)}</strong>
-          (${esc(data.battle_size)}${data.force_disposition ? ", " + esc(data.force_disposition) : ""}, attempts: ${esc(data.attempts)})
+          (${esc([prettyBattleSize(data.battle_size), data.force_disposition && prettyDisposition(data.force_disposition),
+                  data.attempts && `${data.attempts} ${data.attempts === 1 ? "attempt" : "attempts"}`].filter(Boolean).join(", "))})
         </div>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-start;">

@@ -37,3 +37,9 @@ def test_most_recently_used_first(client):
     assert client.get("/api/overview").json()["armies"][0]["id"] == "orks"
     add(client, "necrons", "overlord", "Overlord", battle_ready=2)
     assert client.get("/api/overview").json()["armies"][0]["id"] == "necrons"
+
+
+def test_scheme_teaser_keeps_bold_markers_balanced(client):
+    client.put("/api/notebook/necrons", json={"scheme": "**Szarekhan** – silver\n- more"})
+    army = next(a for a in client.get("/api/overview").json()["armies"] if a["id"] == "necrons")
+    assert army["scheme"] == "**Szarekhan** – silver"

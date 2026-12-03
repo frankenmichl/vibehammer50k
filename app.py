@@ -196,8 +196,10 @@ def api_overview():
         if not (total or mine or any(str(book.get(k) or "").strip() for k in ("scheme", "basing", "lore", "notes"))
                 or is_custom(f_id)):
             continue  # nothing entered for this army
-        scheme = next((line.strip().lstrip("#-*> ").strip() for line in str(book.get("scheme") or "").splitlines()
-                       if line.strip().lstrip("#-*> ").strip()), "")
+        # First line of the colour scheme, without heading/list/quote markers
+        # (but keeping **bold**, which the overview renders).
+        scheme = next((t for t in (re.sub(r"^(#+|[-*>])\s+", "", line.strip())
+                                   for line in str(book.get("scheme") or "").splitlines()) if t), "")
         last = max([d for d in (entry.get("updated"), book.get("updated"), mine[0]["created"] if mine else None) if d],
                    default="")
         armies.append({
