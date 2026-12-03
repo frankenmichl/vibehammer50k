@@ -12,6 +12,11 @@ An own army plays with its base's units, detachments and rules but keeps its
 own collection (and, if saved, its own meta briefing). Own armies are stored
 in inventory.json under "custom_factions": {id: {"name": ..., "base": ...}}.
 
+Armies of other games (Horus Heresy, Kill Team, ...) are own armies without a
+base: {"name": ..., "game": pack id, "game_faction": faction id}. The app has
+no rules data for them; their units come from a game pack the player keeps
+(or got from someone), see game_packs.py.
+
 Three ids matter for any faction:
 - the faction id itself: collection (inventory) and meta briefing
 - rules_faction(): detachments, enhancements, the rules engine (base for own armies)
@@ -60,6 +65,17 @@ def custom_factions() -> dict[str, dict]:
 
 def is_custom(faction_id: str) -> bool:
     return faction_id in custom_factions()
+
+
+def game_of(faction_id: str) -> str | None:
+    """The game's name for an army of another game ("Horus Heresy"), else None
+    (40k). Its units come from a game pack (game_packs.py)."""
+    game_id = custom_factions().get(faction_id, {}).get("game")
+    if not game_id:
+        return None
+    import inventory
+    pack = inventory.load_inventory().get("games", {}).get(game_id)
+    return pack["game"]["name"] if pack else game_id
 
 
 def base_of(faction_id: str) -> str | None:
@@ -142,7 +158,11 @@ def is_chapter_army(faction_id: str) -> bool:
 
 
 def label(faction_id: str) -> str:
-    """"Flesh Tearers (Blood Angels)" for own armies, else the plain name."""
+    """"Flesh Tearers (Blood Angels)" for own armies, "Sons of Horus (Horus
+    Heresy)" for armies of other games, else the plain name."""
+    game = game_of(faction_id)
+    if game:
+        return f"{name_of(faction_id)} ({game})"
     base = base_of(faction_id)
     return f"{name_of(faction_id)} ({name_of(base)})" if base else name_of(faction_id)
 

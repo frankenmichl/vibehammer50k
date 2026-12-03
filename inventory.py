@@ -104,8 +104,8 @@ def update_unit_inventory(
     with json_lock:
         inv = load_inventory()
         factions = inv.setdefault("factions", {})
-        f_entry = factions.setdefault(faction_id, {"units": []})
-        units_list = [u for u in f_entry["units"] if u["unit_id"] != unit_id]
+        f_entry = factions.setdefault(faction_id, {})   # may hold only a notebook or a unit list so far
+        units_list = [u for u in f_entry.get("units", []) if u["unit_id"] != unit_id]
 
         if total > 0 or builds or notes.strip() or core or banned:
             entry = {
@@ -128,11 +128,100 @@ def update_unit_inventory(
     return total
 
 
-def add_custom_faction(faction_id: str, name: str, base: str) -> None:
-    """Store an own army ("Flesh Tearers" based on "blood-angels")."""
+def add_custom_faction(faction_id: str, name: str, base: str | None, game: str | None = None,
+                       game_faction: str | None = None) -> None:
+    """Store an own army ("Flesh Tearers" based on "blood-angels"), or an army of
+    another game: {"game": pack id, "game_faction": faction id in that pack}."""
     with json_lock:
         inv = load_inventory()
-        inv.setdefault("custom_factions", {})[faction_id] = {"name": name, "base": base}
+        entry = {"name": name, "game": game, "game_faction": game_faction} if game else {"name": name, "base": base}
+        inv.setdefault("custom_factions", {})[faction_id] = entry
+        save_inventory(inv)
+
+
+# --- Game packs (other games) and app settings ----------------------------------------
+# Stored in inventory.json, so backups and the daily snapshots include them.
+
+def get_settings() -> dict:
+    return {"other_games": False, **load_inventory().get("settings", {})}
+
+
+def save_settings(changes: dict) -> dict:
+    with json_lock:
+        inv = load_inventory()
+        inv.setdefault("settings", {}).update(changes)
+        save_inventory(inv)
+        return {"other_games": False, **inv["settings"]}
+
+
+def get_games() -> dict[str, dict]:
+    return load_inventory().get("games", {})
+
+
+def get_game(game_id: str) -> dict | None:
+    return get_games().get(game_id)
+
+
+def save_game(pack: dict) -> dict:
+    """Store a (checked) pack under its game id, replacing one with the same id."""
+    with json_lock:
+        inv = load_inventory()
+        inv.setdefault("games", {})[pack["game"]["id"]] = pack
+        save_inventory(inv)
+    return pack
+
+
+def delete_game(game_id: str) -> None:
+    """Remove a pack; armies of that game keep their counts but lose their unit list."""
+    with json_lock:
+        inv = load_inventory()
+        inv.get("games", {}).pop(game_id, None)
+        save_inventory(inv)
+
+
+def army_game(faction_id: str) -> tuple[dict | None, dict | None]:
+    """(pack, faction in it) of an army of another game, else (None, None)."""
+    from game_packs import find_faction
+    entry = load_inventory().get("custom_factions", {}).get(faction_id, {})
+    pack = get_games().get(entry.get("game") or "")
+    return (pack, find_faction(pack, entry.get("game_faction") or "")) if pack else (None, None)
+
+
+def save_pack_unit(faction_id: str, name: str, section: str, unit_id: str | None = None,
+                   sizes: list[dict] | None = None) -> dict:
+    """Add a unit to (or change one in) the pack faction of an army of another
+    game, from the inventory. Returns the unit."""
+    from game_packs import PackError, clean_pack, find_faction, slug
+    pack, faction = army_game(faction_id)
+    if pack is None or faction is None:
+        raise PackError("This army has no game pack.")
+    name, section = " ".join(name.split()), " ".join(section.split())
+    if any(u["name"].lower() == name.lower() and u["id"] != unit_id for u in faction["units"]):
+        raise PackError(f"There already is a unit called '{name}'.")
+    if unit_id is None:
+        unit = {"id": slug(name, {u["id"] for u in faction["units"]}), "name": name, "section": section,
+                "sizes": sizes or []}
+        faction["units"].append(unit)
+    else:
+        unit = next((u for u in faction["units"] if u["id"] == unit_id), None)
+        if unit is None:
+            raise KeyError(unit_id)
+        unit.update(name=name, section=section, **({"sizes": sizes} if sizes is not None else {}))
+    pack = save_game(clean_pack(pack))
+    return next(u for u in find_faction(pack, faction["id"])["units"] if u["id"] == unit["id"])
+
+
+def delete_pack_unit(faction_id: str, unit_id: str) -> None:
+    """Remove a unit from the army's pack faction, and this army's counts of it."""
+    from game_packs import clean_pack
+    pack, faction = army_game(faction_id)
+    if pack is not None and faction is not None:
+        faction["units"] = [u for u in faction["units"] if u["id"] != unit_id]
+        save_game(clean_pack(pack))
+    with json_lock:
+        inv = load_inventory()
+        entry = inv.get("factions", {}).get(faction_id, {})
+        entry["units"] = [u for u in entry.get("units", []) if u.get("unit_id") != unit_id]
         save_inventory(inv)
 
 

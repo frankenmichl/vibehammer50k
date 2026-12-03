@@ -121,3 +121,74 @@ def test_unit_picker_and_inventory_use_app_order(page, api):
 def test_requests_without_the_app_header_are_refused(server):
     import httpx
     assert httpx.post(server + "/api/restore", content=b"{}").status_code == 403
+
+
+def test_other_games_with_a_game_pack(page, api):
+    """Settings -> Other games, a pack made in the 🎲 Games editor, an army from it,
+    a unit added from the inventory, the pack exported."""
+    assert page.locator("#games-tab-btn").is_hidden()          # off by default
+    open_tab(page, "tab-data")
+    page.check("#setting-other-games")
+    page.wait_for_selector("#games-tab-btn:visible")
+
+    # A new game with a faction and two units
+    open_tab(page, "tab-games")
+    page.once("dialog", lambda d: d.accept("Horus Heresy"))
+    page.click("#new-game-btn")
+    page.wait_for_selector("#game-editor:visible")
+    page.fill('[data-pack="edition"]', "3rd")
+    page.once("dialog", lambda d: d.accept("Legiones Astartes"))
+    page.click("#pack-add-faction")
+    for name, section, low, high, points, per in [("Legion Praetor", "HQ", 1, 1, 95, 0),
+                                                  ("Legion Tactical Squad", "Troops", 10, 20, 100, 10)]:
+        page.click("#pack-add-unit")
+        row = page.locator(".pack-unit").last
+        row.locator('[data-u="name"]').fill(name)
+        row.locator('[data-u="section"]').fill(section)
+        row.locator('[data-u="min"]').fill(str(low))
+        row.locator('[data-u="max"]').fill(str(high))
+        row.locator('[data-u="points"]').fill(str(points))
+        row.locator('[data-u="per_model"]').fill(str(per))
+    page.click("#pack-save")
+    page.wait_for_selector("#pack-status:has-text('Saved')")
+    shot(page, "game-pack-editor")
+    pack = api.get("/api/games/horus-heresy").json()
+    assert pack["game"]["edition"] == "3rd"
+    assert [f["id"] for f in pack["factions"]] == ["legiones-astartes"]      # no temporary id
+    assert pack["factions"][0]["units"][1]["sizes"] == [{"min": 10, "max": 20, "points": 100, "per_model": 10}]
+
+    # An army of that game
+    open_tab(page, "tab-inventory")
+    page.click("#new-army-btn")
+    page.click('[data-army-kind="game"]')
+    page.fill("#new-army-name", "Sons of Horus")
+    page.select_option("#new-army-game", "horus-heresy")
+    page.select_option("#new-army-game-faction", "legiones-astartes")
+    page.click("#new-army-create")
+    page.wait_for_selector(".unit-title:has-text('Legion Tactical Squad')")
+    assert section_titles(page, "#units-list h3.inventory-section") == ["HQ", "Troops"]
+    assert "10-20 models: 100 pts +10 per model" in page.locator(".unit-card", has_text="Tactical").inner_text()
+
+    # A unit added from the inventory lands in the pack
+    page.click(".add-own-unit")
+    page.fill("#own-unit-name", "Legion Cataphractii Squad")
+    page.fill("#own-unit-section", "Elites")
+    page.fill("#own-unit-min", "5")
+    page.fill("#own-unit-max", "10")
+    page.fill("#own-unit-points", "200")
+    page.fill("#own-unit-per-model", "40")
+    page.click("#own-unit-dialog button[type=submit]")
+    page.wait_for_selector(".unit-title:has-text('Cataphractii')")
+    units = api.get("/api/games/horus-heresy").json()["factions"][0]["units"]
+    assert units[-1]["name"] == "Legion Cataphractii Squad" and units[-1]["sizes"][0]["per_model"] == 40
+
+    # Export
+    open_tab(page, "tab-games")
+    with page.expect_download() as download:
+        page.locator(".snapshot", has_text="Horus Heresy").get_by_text("⬇ Export").click()
+    assert download.value.suggested_filename == "horus-heresy.vhpack.json"
+
+    # Not offered where rules data is needed
+    assert page.locator("#builder-faction option", has_text="Sons of Horus").count() == 0
+
+

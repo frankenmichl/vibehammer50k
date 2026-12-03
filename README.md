@@ -3,10 +3,10 @@
 A local web app for Warhammer 40,000 (11th edition) players. **New here? The
 [manual](docs/manual.md) shows everything with pictures.**
 
-- **Army Inventory** – track, per unit, how many models are battle ready, built
+- **Inventory** – track, per unit, how many models are battle ready, built
   or still on the sprue, plus magnetized/static wargear and notes
   (stored in `inventory.json`).
-- **AI List Builder** – an LLM builds an army list: a local model via
+- **AI Builder** – an LLM builds an army list: a local model via
   [Ollama](https://ollama.com), Claude via the Anthropic API, or any
   OpenAI-compatible API. It builds the list from your collection against a chosen opponent. Python checks every
   answer (points, squad sizes, detachments, enhancements, leaders, warlord,
@@ -20,6 +20,9 @@ A local web app for Warhammer 40,000 (11th edition) players. **New here? The
   can be shown the way the app lays it out (same sections, same order, English
   or German labels) as a checklist to tick off while typing it in there, or
   copied as text in the app's export format.
+- **Other games** – collect armies of any game (Horus Heresy, Kill Team…) with
+  game packs you make or import: names, sections, squad sizes and points, no
+  rules texts. Switch it on in ⚙️ Settings.
 
 Lists, the unit picker and the inventory all use the app's order: characters,
 battleline, dedicated transports, fortifications, other datasheets,
@@ -82,11 +85,11 @@ Everything you enter (collection, own armies, stars, hobby notebooks, saved
 lists, edits to the meta briefing) can be backed up; the rules database is rebuilt, not backed up. Backups never
 contain API keys: those only live in the server's environment.
 
-- **In the app:** ⚙️ Data → *Download backup* / *Restore from file*. A restore
+- **In the app:** ⚙️ Settings → *Download backup* / *Restore from file*. A restore
   keeps the state before it, so it can be undone.
 - **Automatic snapshots:** the first change of each day keeps the previous state
   in `backups/` inside the data directory; the last 30 are kept and can be
-  downloaded or restored in ⚙️ Data.
+  downloaded or restored in ⚙️ Settings.
 - **Command line**, for cron or your server's backup system:
 
   ```sh
@@ -109,7 +112,7 @@ contain API keys: those only live in the server's environment.
 
 ## Updating
 
-New points and rules arrive as new versions of the `wh40kdc` data package; ⚙️ Data
+New points and rules arrive as new versions of the `wh40kdc` data package; ⚙️ Settings
 → *Check for updates* tells you when one is out. Your data is never touched.
 
 - Container: `git pull && docker compose build --pull --no-cache && docker compose up -d`
@@ -124,7 +127,7 @@ the same layout with translated labels; the translations live in
 `gw_languages.json`.
 
 When a list contains terms the app doesn't know (a new language, a translated
-detachment name), they are logged in ⚙️ Data → *Import problems*, from where you
+detachment name), they are logged in ⚙️ Settings → *Import problems*, from where you
 can open a pre-filled GitHub issue and attach the log. Adding a language or a
 missing term is a few lines in `gw_languages.json`; pull requests welcome.
 
@@ -241,6 +244,7 @@ make eval ARGS="--armies blood-angels space-wolves --points 1000"
 | `roster_check.py` | Checking and pricing a list (shared by the AI builder and the list editor) |
 | `wargear.py` | Wargear options and limits per unit; reads the LLM's wargear text into checked loadouts |
 | `gw_export.py` | A list laid out like the GW app's export (📱 checklist and text) |
+| `game_packs.py` | Game packs for other games: format, checks, import/export (no rules texts) |
 | `eval.py` | `make eval`: real model runs over several armies, summarized |
 | `repair.py` | Small app-side fixes for nearly legal lists (leaders, warlord, enhancements, overshoot) |
 | `autofill.py` | Tops up a legal-but-short roster with the faction's most-taken units |

@@ -38,6 +38,7 @@ function activateTab(tabId, { showLists = true } = {}) {
     loadImportProblems();
   }
   if (tabId === "tab-overview") loadOverview();
+  if (tabId === "tab-games") loadGames();
   if (tabId === "tab-builder") {
     // The rules may just have been edited in the inventory's notebook.
     loadPlayerRulesPreview(document.getElementById("builder-faction").value);
@@ -516,7 +517,7 @@ let allFactions = [];
 
 // "★ Necrons (14 models)", "   ↳ Blood Angels", "   ↳ Flesh Tearers (Blood Angels) · 3 models"
 function factionLabel(f) {
-  const name = (f.name || f.id) + (f.custom ? ` (${f.base_name})` : "");
+  const name = (f.name || f.id) + (f.game ? ` (${f.game})` : f.custom ? ` (${f.base_name})` : "");
   if (f.parent) {
     return "\u00a0\u00a0\u00a0↳ " + name + (f.has_models ? ` · ${f.total_models} models` : "");
   }
@@ -538,7 +539,8 @@ async function populateFactionDropdowns(keepSelection = false) {
   ownSelects.forEach(sel => {
     const prevVal = sel.value;
     sel.innerHTML = "";
-    factions.forEach(f => {
+    // Armies of other games have no rules data: collection only (for now).
+    factions.filter(f => sel.id === "faction-select" || !f.game).forEach(f => {
       const opt = document.createElement("option");
       opt.value = f.id;
       opt.textContent = factionLabel(f);
@@ -592,6 +594,7 @@ async function applyServerConfig() {
 
 async function init() {
   await applyServerConfig();
+  await loadSettings();
   ["llm-provider", "ollama-think", "inventory-mode", "opponent-notes", "points-limit", "use-player-rules"].forEach(restoreField);
   // Remembered server URLs only where the server allows choosing them.
   ["ollama-url", "openai-url"].forEach(id => { if (!document.getElementById(id).dataset.locked) restoreField(id); });
@@ -976,21 +979,32 @@ function render() {
     return matchesQuery && (!onlyOwned || hasModels);
   });
 
-  // In the GW app's order: characters, battleline, ...; alphabetical within a section.
-  const sectionIdx = u => APP_SECTIONS.indexOf(sectionOf(u.keywords));
+  // 40k: the GW app's order (characters, battleline, ...). Other games: the
+  // player's own sections, in the order they first appear. Alphabetical within.
+  const gameArmy = isGameArmy(currentFaction);
+  if (gameArmy) container.appendChild(addOwnUnitButton());
+  const ownOrder = [...new Set(allUnits.map(u => u.section || "Units"))];
+  const sectionKey = u => gameArmy ? (u.section || "Units") : sectionOf(u.keywords);
+  const sectionTitle = key => gameArmy ? esc(key) : APP_SECTION_TITLES[key];
+  const sectionIdx = u => gameArmy ? ownOrder.indexOf(sectionKey(u)) : APP_SECTIONS.indexOf(sectionKey(u));
   filtered.sort((a, b) => sectionIdx(a) - sectionIdx(b) || byAppName(a.name, b.name));
   const sectionCounts = {};
-  filtered.forEach(u => { const k = sectionOf(u.keywords); sectionCounts[k] = (sectionCounts[k] || 0) + 1; });
+  filtered.forEach(u => { const k = sectionKey(u); sectionCounts[k] = (sectionCounts[k] || 0) + 1; });
   let lastSection = null;
+  if (gameArmy && !allUnits.length) {
+    container.insertAdjacentHTML("beforeend", `<p class="data-note own-units-hint">This army's game has no rules data
+      in the app, so its units are yours to list: add each unit you own (or want), with a section like
+      <em>HQ</em> or <em>Troops</em> and its points if you like.</p>`);
+  }
 
   filtered.forEach(u => {
     u.builds = u.builds || [];
     const wargearHtml = (u.weapon_names && u.weapon_names.length > 0) ? buildsHtml(u) : "";
-    const section = sectionOf(u.keywords);
+    const section = sectionKey(u);
     if (section !== lastSection) {
       const heading = document.createElement("h3");
       heading.className = "roster-section inventory-section";
-      heading.innerHTML = `${APP_SECTION_TITLES[section]} <small>${sectionCounts[section]}</small>`;
+      heading.innerHTML = `${sectionTitle(section)} <small>${sectionCounts[section]}</small>`;
       container.appendChild(heading);
       lastSection = section;
     }
@@ -999,7 +1013,7 @@ function render() {
     card.className = "unit-card";
     card.innerHTML = `
       <div class="unit-info">
-        <div class="unit-name"><button class="core-star${u.core ? " on" : ""}" title="Core list: the list builder includes starred units whenever it can" aria-pressed="${u.core ? "true" : "false"}">${u.core ? "★" : "☆"}</button><button class="ban-btn${u.banned ? " on" : ""}" title="Ban: never offered to the AI for this army" aria-pressed="${u.banned ? "true" : "false"}">🚫</button><span class="unit-title">${esc(u.name)}</span>${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
+        <div class="unit-name"><button class="core-star${u.core ? " on" : ""}" title="Core list: the list builder includes starred units whenever it can" aria-pressed="${u.core ? "true" : "false"}">${u.core ? "★" : "☆"}</button>${u.own_unit ? "" : `<button class="ban-btn${u.banned ? " on" : ""}" title="Ban: never offered to the AI for this army" aria-pressed="${u.banned ? "true" : "false"}">🚫</button>`}<span class="unit-title">${esc(u.name)}</span>${u.own_unit ? ` <button class="copy-btn own-unit-edit" data-edit-unit="${esc(u.unit_id)}" title="Change name, section or points" aria-label="Edit ${esc(u.name)}">✏️</button>` : ""}${u.restricted_to ? ` <span class="badge" title="The rules only allow this unit in a ${esc(u.restricted_to)} army; the list builder skips it.">${esc(u.restricted_to)} only</span>` : ""}</div>
         <div class="unit-meta" title="${esc(u.points)}&#10;${esc(u.keywords || "")}">
           <span class="unit-pts">${esc(shortPoints(u.points))}</span>
           <span class="unit-kw">${esc(u.keywords || "")}</span>
@@ -1053,8 +1067,10 @@ function render() {
       star.classList.toggle("on", !!u.core);
       star.textContent = u.core ? "★" : "☆";
       star.setAttribute("aria-pressed", u.core ? "true" : "false");
-      banBtn.classList.toggle("on", !!u.banned);
-      banBtn.setAttribute("aria-pressed", u.banned ? "true" : "false");
+      if (banBtn) {   // not on units of other games (no AI there)
+        banBtn.classList.toggle("on", !!u.banned);
+        banBtn.setAttribute("aria-pressed", u.banned ? "true" : "false");
+      }
       card.classList.toggle("banned", !!u.banned);
     };
     star.addEventListener("click", () => {
@@ -1063,7 +1079,7 @@ function render() {
       showMarks();
       saveUnit(u);
     });
-    banBtn.addEventListener("click", () => {
+    if (banBtn) banBtn.addEventListener("click", () => {
       u.banned = !u.banned;
       if (u.banned) u.core = false;
       showMarks();
@@ -1233,7 +1249,7 @@ async function loadOverview() {
   if (!data.armies.length) {
     grid.innerHTML = `<div class="panel-box overview-empty">
       <h2>Welcome! 👋</h2>
-      <p>Start in <strong>📦 Army Inventory</strong>: pick your faction and count your models
+      <p>Start in <strong>📦 Inventory</strong>: pick your faction and count your models
         (painted, built, on the sprue). Your armies then show up here.</p>
       <button class="primary-btn" data-go="collection" data-army="">📦 Open the inventory</button>
     </div>`;
@@ -1245,7 +1261,7 @@ async function loadOverview() {
     return `
       <article class="army-card">
         <header>
-          <h3>${esc(a.name)}${a.base_name ? ` <small>(${esc(a.base_name)})</small>` : ""}</h3>
+          <h3>${esc(a.name)}${a.game || a.base_name ? ` <small>(${esc(a.game || a.base_name)})</small>` : ""}</h3>
           <small>${esc(relativeDay(a.last_used))}</small>
         </header>
         ${progressBar(a.battle_ready, a.built, a.owned)}
@@ -1260,8 +1276,8 @@ async function loadOverview() {
         ${a.scheme ? `<div class="army-scheme">🎨 ${mdInline(a.scheme)}</div>` : ""}
         <div class="army-actions">
           <button class="copy-btn" data-go="collection" data-army="${esc(a.id)}">📦 Collection</button>
-          <button class="copy-btn" data-go="lists" data-army="${esc(a.id)}">📜 Lists</button>
-          <button class="copy-btn" data-go="build" data-army="${esc(a.id)}">🤖 Build</button>
+          ${a.game ? "" : `<button class="copy-btn" data-go="lists" data-army="${esc(a.id)}">📜 Lists</button>
+          <button class="copy-btn" data-go="build" data-army="${esc(a.id)}">🤖 Build</button>`}
         </div>
       </article>`;
   }).join("");
@@ -2609,11 +2625,360 @@ document.getElementById("new-army-btn").addEventListener("click", () => {
   });
   base.value = document.getElementById("faction-select").value;
   if (!base.value && base.options.length) base.selectedIndex = 0;
+  document.getElementById("new-army-kinds").hidden = !appSettings.other_games;
+  setNewArmyKind("40k");
+  if (appSettings.other_games) fillNewArmyGames();
   document.getElementById("new-army-name").value = "";
   document.getElementById("new-army-error").textContent = "";
   document.getElementById("new-army-dialog").showModal();
   document.getElementById("new-army-name").focus();
 });
+
+// A 40k army (on a base faction) or an army of another game (own unit list)
+let newArmyKind = "40k";
+
+function setNewArmyKind(kind) {
+  newArmyKind = kind;
+  document.querySelectorAll("[data-army-kind]").forEach(b => b.classList.toggle("active", b.dataset.armyKind === kind));
+  document.getElementById("new-army-base-group").hidden = kind !== "40k";
+  document.getElementById("new-army-game-group").hidden = kind !== "game";
+  document.getElementById("new-army-game").required = kind === "game";
+  document.getElementById("new-army-note").textContent = kind === "game"
+    ? "An army of a game from your 🎲 Games: its units come from the game pack, its collection and notebook "
+      + "are its own."
+    : "Plays with the rules, units and detachments of its base, keeps its own collection. "
+      + "E.g. a successor chapter, or a second army of the same faction.";
+}
+
+document.querySelectorAll("[data-army-kind]").forEach(b =>
+  b.addEventListener("click", () => setNewArmyKind(b.dataset.armyKind)));
+
+// --- Settings and game packs (other games) ---------------------------------------------
+let appSettings = { other_games: false };
+
+async function loadSettings() {
+  try {
+    appSettings = await (await fetch("/api/settings")).json();
+  } catch {
+    // keep the defaults
+  }
+  applySettings();
+}
+
+function applySettings() {
+  document.getElementById("games-tab-btn").hidden = !appSettings.other_games;
+  document.getElementById("setting-other-games").checked = !!appSettings.other_games;
+}
+
+document.getElementById("setting-other-games").addEventListener("change", async e => {
+  const res = await fetch("/api/settings", {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ other_games: e.target.checked }),
+  });
+  if (res.ok) appSettings = await res.json();
+  applySettings();
+});
+
+async function fillNewArmyGames() {
+  const games = await (await fetch("/api/games")).json();
+  const select = document.getElementById("new-army-game");
+  select.innerHTML = games.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
+  const fill = () => {
+    const game = games.find(g => g.id === select.value);
+    document.getElementById("new-army-game-faction").innerHTML = (game ? game.factions : [])
+      .map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
+  };
+  select.onchange = fill;
+  fill();
+  document.getElementById("new-army-game-hint").hidden = games.some(g => g.factions.length);
+}
+
+// The 🎲 Games tab: the player's packs, and an editor for one of them.
+let editingPack = null;     // the whole pack while it is being edited
+let editingFaction = null;  // id of the faction whose units are shown
+
+async function loadGames() {
+  const games = await (await fetch("/api/games")).json();
+  document.getElementById("games-list").innerHTML = games.length ? `<div class="snapshot-list">${games.map(g => `
+    <div class="snapshot"><div>
+      <strong>${esc(g.name)}</strong>${g.edition ? ` <small>${esc(g.edition)}</small>` : ""}
+      <small>${g.factions.length} faction${g.factions.length === 1 ? "" : "s"} ·
+        ${g.factions.reduce((n, f) => n + f.units, 0)} units${g.author ? ` · by ${esc(g.author)}` : ""}</small>
+    </div>
+    <div class="snapshot-actions">
+      <button class="copy-btn" data-open-game="${esc(g.id)}">✏️ Edit</button>
+      <a class="copy-btn" href="/api/games/${encodeURIComponent(g.id)}/export" download>⬇ Export</a>
+    </div></div>`).join("")}</div>`
+    : `<p class="data-note">No games yet: start one, or import a pack someone shared.</p>`;
+}
+
+document.getElementById("games-list").addEventListener("click", e => {
+  const btn = e.target.closest("[data-open-game]");
+  if (btn) openGameEditor(btn.dataset.openGame);
+});
+
+document.getElementById("new-game-btn").addEventListener("click", async () => {
+  const name = prompt("Name of the game (e.g. Horus Heresy):");
+  if (!name || !name.trim()) return;
+  const res = await fetch("/api/games", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+  });
+  const data = await readJson(res);
+  if (!res.ok) { document.getElementById("games-status").textContent = "⚠ " + (data.detail || res.statusText); return; }
+  await loadGames();
+  openGameEditor(data.game.id);
+});
+
+document.getElementById("import-game-file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const status = document.getElementById("games-status");
+  const text = await file.text();
+  let res = await fetch("/api/games/import", { method: "POST", body: text });
+  let data = await readJson(res);
+  if (res.status === 409 && confirm(`${data.detail} Replace it with the pack from the file?`)) {
+    res = await fetch("/api/games/import?replace=true", { method: "POST", body: text });
+    data = await readJson(res);
+  }
+  status.textContent = res.ok ? `✓ Imported ${data.game.name}.` : (res.status === 409 ? "" : "⚠ " + (data.detail || res.statusText));
+  loadGames();
+});
+
+async function openGameEditor(gameId) {
+  editingPack = await (await fetch("/api/games/" + encodeURIComponent(gameId))).json();
+  editingFaction = (editingPack.factions[0] || {}).id || null;
+  renderGameEditor();
+  document.getElementById("game-editor").scrollIntoView({ behavior: "smooth" });
+}
+
+function renderGameEditor() {
+  const box = document.getElementById("game-editor");
+  const p = editingPack;
+  if (!p) { box.hidden = true; return; }
+  box.hidden = false;
+  const faction = p.factions.find(f => f.id === editingFaction);
+  const sections = `<datalist id="pack-sections">${p.sections.map(s => `<option value="${esc(s)}"></option>`).join("")}</datalist>`;
+  box.innerHTML = `
+    <div class="roster-header">
+      <h2 style="margin:0">✏️ ${esc(p.game.name)}</h2>
+      <div class="edit-actions">
+        <button class="primary-btn" id="pack-save">💾 Save</button>
+        <button class="copy-btn" id="pack-close">Close</button>
+      </div>
+    </div>
+    <div id="pack-status" class="data-status"></div>
+    <div class="pack-fields">
+      <label class="edit-field">Game<input type="text" data-pack="name" value="${esc(p.game.name)}" maxlength="80"></label>
+      <label class="edit-field">Edition<input type="text" data-pack="edition" value="${esc(p.game.edition)}" maxlength="80" placeholder="e.g. 3rd"></label>
+      <label class="edit-field">Made by<input type="text" data-pack="author" value="${esc(p.game.author)}" maxlength="80" placeholder="your name, if you share it"></label>
+    </div>
+    <h3 class="roster-section">Factions</h3>
+    <div class="chip-row">
+      ${p.factions.map(f => `<button class="chip${f.id === editingFaction ? " active" : ""}" data-pack-faction="${esc(f.id)}">${esc(f.name)} <small>${f.units.length}</small></button>`).join("")}
+      <button class="copy-btn" id="pack-add-faction">+ Faction</button>
+    </div>
+    ${faction ? `
+      <div class="pack-fields">
+        <label class="edit-field">Faction name<input type="text" id="pack-faction-name" value="${esc(faction.name)}" maxlength="80"></label>
+        <button class="copy-btn danger" id="pack-delete-faction">Remove faction</button>
+      </div>
+      <h3 class="roster-section">Units of ${esc(faction.name)}</h3>
+      ${sections}
+      <div class="pack-units">
+        ${faction.units.map((u, i) => packUnitRow(u, i)).join("")}
+      </div>
+      <button class="copy-btn add-unit-btn" id="pack-add-unit">+ Unit</button>` : ""}
+    <p class="data-note">Names, sections, squad sizes and points only: please don't add rules texts to a pack you
+      share. Section order is the order units appear in.</p>
+    <div class="data-buttons">
+      <a class="copy-btn" href="/api/games/${encodeURIComponent(p.game.id)}/export" download>⬇ Export pack</a>
+      <button class="copy-btn danger" id="pack-delete">Delete game</button>
+    </div>`;
+}
+
+function packUnitRow(u, i) {
+  const s = (u.sizes && u.sizes[0]) || { min: 1, max: 1, points: 0, per_model: 0 };
+  return `
+    <div class="pack-unit" data-unit-index="${i}">
+      <input type="text" data-u="name" value="${esc(u.name)}" maxlength="80" placeholder="Unit name" aria-label="Unit name">
+      <input type="text" data-u="section" value="${esc(u.section)}" maxlength="80" list="pack-sections" placeholder="Section" aria-label="Section">
+      <label class="pack-num">Models<input type="number" data-u="min" value="${s.min}" min="1" aria-label="Fewest models"></label>
+      <label class="pack-num">to<input type="number" data-u="max" value="${s.max}" min="1" aria-label="Most models"></label>
+      <label class="pack-num">Points<input type="number" data-u="points" value="${s.points}" min="0" aria-label="Points"></label>
+      <label class="pack-num">+/model<input type="number" data-u="per_model" value="${s.per_model}" min="0" aria-label="Points per extra model"></label>
+      <label class="pack-check"><input type="checkbox" data-u="character" ${u.character ? "checked" : ""}> Character</label>
+      <button class="copy-btn" data-u-remove title="Remove this unit" aria-label="Remove ${esc(u.name)}">✕</button>
+    </div>`;
+}
+
+// Edits go into editingPack as they are typed; 💾 Save sends the whole pack.
+document.getElementById("game-editor").addEventListener("input", e => {
+  const p = editingPack;
+  if (!p) return;
+  const field = e.target.dataset.pack;
+  if (field) { p.game[field] = e.target.value; return; }
+  const faction = p.factions.find(f => f.id === editingFaction);
+  if (e.target.id === "pack-faction-name" && faction) { faction.name = e.target.value; return; }
+  const row = e.target.closest("[data-unit-index]");
+  if (!row || !faction) return;
+  const u = faction.units[Number(row.dataset.unitIndex)];
+  const key = e.target.dataset.u;
+  u.sizes = u.sizes && u.sizes.length ? u.sizes : [{ min: 1, max: 1, points: 0, per_model: 0 }];
+  if (key === "name" || key === "section") u[key] = e.target.value;
+  else if (key === "character") u.character = e.target.checked;
+  else if (key) u.sizes[0][key] = Number(e.target.value) || 0;
+});
+
+document.getElementById("game-editor").addEventListener("change", e => {
+  if (e.target.dataset.u === "character") e.target.dispatchEvent(new Event("input", { bubbles: true }));
+});
+
+document.getElementById("game-editor").addEventListener("click", async e => {
+  const p = editingPack;
+  if (!p) return;
+  const faction = p.factions.find(f => f.id === editingFaction);
+  const chip = e.target.closest("[data-pack-faction]");
+  if (chip) { editingFaction = chip.dataset.packFaction; renderGameEditor(); return; }
+  if (e.target.id === "pack-add-faction") {
+    const name = prompt("Name of the faction (e.g. Legiones Astartes):");
+    if (!name || !name.trim()) return;
+    const id = "new-" + Date.now();       // the server gives it a proper id on save
+    p.factions.push({ id, name: name.trim(), units: [] });
+    editingFaction = id;
+    renderGameEditor();
+    return;
+  }
+  if (e.target.id === "pack-delete-faction" && faction) {
+    if (!confirm(`Remove ${faction.name} and its ${faction.units.length} units from the pack?`)) return;
+    p.factions = p.factions.filter(f => f !== faction);
+    editingFaction = (p.factions[0] || {}).id || null;
+    renderGameEditor();
+    return;
+  }
+  if (e.target.id === "pack-add-unit" && faction) {
+    faction.units.push({ name: "", section: "", character: false, sizes: [{ min: 1, max: 1, points: 0, per_model: 0 }] });
+    renderGameEditor();
+    const rows = document.querySelectorAll(".pack-unit");
+    if (rows.length) rows[rows.length - 1].querySelector("input").focus();
+    return;
+  }
+  if (e.target.closest("[data-u-remove]") && faction) {
+    faction.units.splice(Number(e.target.closest("[data-unit-index]").dataset.unitIndex), 1);
+    renderGameEditor();
+    return;
+  }
+  if (e.target.id === "pack-close") { editingPack = null; renderGameEditor(); return; }
+  if (e.target.id === "pack-delete") {
+    if (!confirm(`Delete ${p.game.name}? Export it first if you might want it back.`)) return;
+    const res = await fetch("/api/games/" + encodeURIComponent(p.game.id), { method: "DELETE" });
+    const data = await readJson(res);
+    if (!res.ok) { document.getElementById("pack-status").textContent = "⚠ " + (data.detail || res.statusText); return; }
+    editingPack = null;
+    renderGameEditor();
+    loadGames();
+    return;
+  }
+  if (e.target.id === "pack-save") {
+    // New factions get their id from their name on the server; empty unit rows are dropped.
+    const pack = { ...p, factions: p.factions.map(f => {
+      const { id, ...rest } = f;
+      return { ...(id.startsWith("new-") ? rest : f), units: f.units.filter(u => u.name.trim()) };
+    }) };
+    const factionIndex = p.factions.indexOf(faction);
+    const res = await fetch("/api/games/" + encodeURIComponent(p.game.id), {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack),
+    });
+    const data = await readJson(res);
+    const status = document.getElementById("pack-status");
+    if (!res.ok) { status.textContent = "⚠ " + (data.detail || res.statusText); return; }
+    editingPack = data;
+    editingFaction = ((data.factions[factionIndex] || data.factions[0]) || {}).id || null;
+    renderGameEditor();
+    document.getElementById("pack-status").textContent = "✓ Saved.";
+    loadGames();
+    populateFactionDropdowns(true);
+  }
+});
+
+// --- The player's own unit list (armies of other games) --------------------------
+function isGameArmy(factionId) {
+  return !!(allFactions.find(f => f.id === factionId) || {}).game;
+}
+
+function addOwnUnitButton() {
+  const btn = document.createElement("button");
+  btn.className = "primary-btn add-own-unit";
+  btn.textContent = "+ Add unit";
+  btn.addEventListener("click", () => openOwnUnitDialog(null));
+  return btn;
+}
+
+let ownUnitEditing = null;   // unit_id, or null for a new unit
+
+function ownUnitSize() {
+  const num = id => Math.max(0, Number(document.getElementById(id).value) || 0);
+  const min = Math.max(1, num("own-unit-min"));
+  return { min, max: Math.max(min, num("own-unit-max")), points: num("own-unit-points"),
+           per_model: num("own-unit-per-model") };
+}
+
+function openOwnUnitDialog(unitId) {
+  const u = allUnits.find(x => x.unit_id === unitId) || { name: "", section: "", points: "" };
+  ownUnitEditing = unitId;
+  document.getElementById("own-unit-title").textContent = unitId ? "Change unit" : "Add a unit";
+  document.getElementById("own-unit-name").value = u.name;
+  document.getElementById("own-unit-section").value = u.section || "";
+  const size = (u.sizes && u.sizes[0]) || { min: 1, max: 1, points: 0, per_model: 0 };
+  document.getElementById("own-unit-min").value = size.min;
+  document.getElementById("own-unit-max").value = size.max;
+  document.getElementById("own-unit-points").value = size.points;
+  document.getElementById("own-unit-per-model").value = size.per_model;
+  document.getElementById("own-unit-sections").innerHTML = [...new Set(allUnits.map(x => x.section).filter(Boolean))]
+    .map(s => `<option value="${esc(s)}"></option>`).join("");
+  document.getElementById("own-unit-delete").hidden = !unitId;
+  document.getElementById("own-unit-error").textContent = "";
+  document.getElementById("own-unit-dialog").showModal();
+  document.getElementById("own-unit-name").focus();
+}
+
+document.getElementById("units-list").addEventListener("click", e => {
+  const btn = e.target.closest("[data-edit-unit]");
+  if (btn) openOwnUnitDialog(btn.dataset.editUnit);
+});
+
+document.getElementById("own-unit-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const army = encodeURIComponent(currentFaction);
+  const url = "/api/catalogue/" + army + (ownUnitEditing ? "/" + encodeURIComponent(ownUnitEditing) : "");
+  const res = await fetch(url, {
+    method: ownUnitEditing ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: document.getElementById("own-unit-name").value,
+      section: document.getElementById("own-unit-section").value,
+      sizes: [ownUnitSize()],
+    }),
+  });
+  const data = await readJson(res);
+  if (!res.ok) {
+    document.getElementById("own-unit-error").textContent =
+      typeof data.detail === "string" ? data.detail : "Could not save the unit.";
+    return;
+  }
+  document.getElementById("own-unit-dialog").close();
+  await loadUnits(currentFaction);
+});
+
+document.getElementById("own-unit-delete").addEventListener("click", async () => {
+  const u = allUnits.find(x => x.unit_id === ownUnitEditing);
+  if (!u || !confirm(`Remove ${u.name} and its counts from this army?`)) return;
+  await fetch(`/api/catalogue/${encodeURIComponent(currentFaction)}/${encodeURIComponent(u.unit_id)}`, { method: "DELETE" });
+  document.getElementById("own-unit-dialog").close();
+  await loadUnits(currentFaction);
+});
+
+document.getElementById("own-unit-cancel").addEventListener("click", () =>
+  document.getElementById("own-unit-dialog").close());
 
 document.getElementById("new-army-cancel").addEventListener("click", () => {
   document.getElementById("new-army-dialog").close();
@@ -2626,10 +2991,10 @@ document.getElementById("new-army-form").addEventListener("submit", async e => {
     const res = await fetch("/api/custom-factions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: document.getElementById("new-army-name").value,
-        base: document.getElementById("new-army-base").value
-      })
+      body: JSON.stringify(newArmyKind === "game"
+        ? { name: document.getElementById("new-army-name").value, game: document.getElementById("new-army-game").value,
+            game_faction: document.getElementById("new-army-game-faction").value }
+        : { name: document.getElementById("new-army-name").value, base: document.getElementById("new-army-base").value })
     });
     const data = await readJson(res);
     if (!res.ok) {

@@ -22,6 +22,10 @@ it runs; this file holds the rules for working on it.
 - No export to New Recruit: its import needs New Recruit's internal ids, which
   can't be derived. Reading New Recruit (and other) exports is fine.
 - No paint database: players keep their paints in dedicated apps.
+- Other games come as **game packs** the players make or share (`game_packs.py`):
+  names, sections, squad sizes, points. Never ship a pack with the app, never
+  build on taken-down community data (BSData), and don't add free-text fields
+  to the pack format (they invite pasted rules texts).
 - Lists exported from the GW app in other languages are translated with the
   label tables in `gw_languages.json`. Add terms only from real exports (issues
   with an attached import-problem log); never guess translations. Each new

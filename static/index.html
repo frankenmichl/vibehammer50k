@@ -20,11 +20,12 @@
   <header>
     <h1><img src="/static/icon-192.png" alt="" class="logo"> Vibehammer <span>50.000</span></h1>
     <nav class="tabs">
-      <button class="tab-btn active" data-tab="tab-overview">🏠<span class="tab-label"> Overview</span></button>
-      <button class="tab-btn" data-tab="tab-inventory">📦<span class="tab-label"> Army Inventory</span></button>
+      <button class="tab-btn tab-icon-only active" data-tab="tab-overview" title="Overview" aria-label="Overview">🏠</button>
+      <button class="tab-btn" data-tab="tab-inventory">📦<span class="tab-label"> Inventory</span></button>
       <button class="tab-btn" data-tab="tab-lists">📜<span class="tab-label"> Lists</span></button>
-      <button class="tab-btn" data-tab="tab-builder">🤖<span class="tab-label"> AI List Builder</span></button>
-      <button class="tab-btn" data-tab="tab-data">⚙️<span class="tab-label"> Data</span></button>
+      <button class="tab-btn" data-tab="tab-builder">🤖<span class="tab-label"> AI Builder</span></button>
+      <button class="tab-btn" data-tab="tab-games" id="games-tab-btn" hidden>🎲<span class="tab-label"> Games</span></button>
+      <button class="tab-btn" data-tab="tab-data">⚙️<span class="tab-label"> Settings</span></button>
     </nav>
     <div id="save-status" class="save-status">Ready</div>
   </header>
@@ -221,7 +222,32 @@
   </div>
 
   <!-- TAB 3: DATA: backups, rules data, about -->
+  <div id="tab-games" class="tab-panel">
+    <section class="panel-box data-section">
+      <h2>🎲 Other games</h2>
+      <p class="data-note">Game packs for games the app has no rules data for: Horus Heresy, Kill Team,
+        The Old World… A pack holds factions and units with their sections, squad sizes and points, everything
+        you need for your collection and lists, and <strong>no rules texts</strong>. Export one to share it,
+        import one a friend made.</p>
+      <div class="data-buttons">
+        <button class="primary-btn" id="new-game-btn">+ New game</button>
+        <label class="copy-btn file-btn">⬆ Import a pack…
+          <input type="file" id="import-game-file" accept=".json,application/json" hidden>
+        </label>
+      </div>
+      <div id="games-status" class="data-status"></div>
+      <div id="games-list"></div>
+    </section>
+    <section class="panel-box data-section" id="game-editor" hidden></section>
+  </div>
+
   <div id="tab-data" class="tab-panel">
+    <section class="panel-box data-section">
+      <h2>🎲 Other games</h2>
+      <label class="setting-toggle"><input type="checkbox" id="setting-other-games">
+        <span>Track armies of other games (Horus Heresy, Kill Team…) with game packs you make or import.
+          Adds a 🎲 Games tab.</span></label>
+    </section>
     <section class="panel-box data-section">
       <h2>💾 Backups</h2>
       <p class="data-note">A backup file holds everything you entered: collection, own armies, stars,
@@ -317,20 +343,64 @@
 <dialog id="new-army-dialog">
   <form method="dialog" id="new-army-form">
     <h3>New army</h3>
-    <p class="dialog-note">Plays with the rules, units and detachments of its base, keeps its own collection.
+    <div class="chip-row" id="new-army-kinds" hidden>
+      <button type="button" class="chip active" data-army-kind="40k">Warhammer 40,000</button>
+      <button type="button" class="chip" data-army-kind="game">Another game</button>
+    </div>
+    <p class="dialog-note" id="new-army-note">Plays with the rules, units and detachments of its base, keeps its own collection.
       E.g. a successor chapter, or a second army of the same faction.</p>
     <div class="form-group">
       <label for="new-army-name">Name</label>
       <input type="text" id="new-army-name" required maxlength="60" placeholder="e.g. Flesh Tearers">
     </div>
-    <div class="form-group">
+    <div class="form-group" id="new-army-base-group">
       <label for="new-army-base">Based on</label>
       <select id="new-army-base"></select>
+    </div>
+    <div id="new-army-game-group" hidden>
+      <div class="form-group">
+        <label for="new-army-game">Game</label>
+        <select id="new-army-game"></select>
+      </div>
+      <div class="form-group">
+        <label for="new-army-game-faction">Faction</label>
+        <select id="new-army-game-faction"></select>
+      </div>
+      <p class="dialog-note" id="new-army-game-hint" hidden>No game with a faction yet: make one in 🎲 Games
+        (or import a pack), then come back.</p>
     </div>
     <div id="new-army-error" class="dialog-error"></div>
     <div class="dialog-buttons">
       <button type="button" class="copy-btn" id="new-army-cancel">Cancel</button>
       <button type="submit" class="primary-btn" id="new-army-create">Create</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="own-unit-dialog" class="small-dialog">
+  <form method="dialog" id="own-unit-form">
+    <h3 id="own-unit-title">Add a unit</h3>
+    <div class="form-group">
+      <label for="own-unit-name">Name</label>
+      <input type="text" id="own-unit-name" required maxlength="80" placeholder="e.g. Legion Tactical Squad">
+    </div>
+    <div class="form-group">
+      <label for="own-unit-section">Section</label>
+      <input type="text" id="own-unit-section" maxlength="40" list="own-unit-sections" placeholder="e.g. Troops">
+      <datalist id="own-unit-sections"></datalist>
+    </div>
+    <div class="own-unit-size">
+      <label>Models <input type="number" id="own-unit-min" min="1" value="1"></label>
+      <label>to <input type="number" id="own-unit-max" min="1" value="1"></label>
+      <label>Points <input type="number" id="own-unit-points" min="0" value="0"></label>
+      <label>+ per model <input type="number" id="own-unit-per-model" min="0" value="0"></label>
+    </div>
+    <p class="dialog-note">Saved in the game's pack, for every army of that faction.</p>
+    <div id="own-unit-error" class="dialog-error"></div>
+    <div class="dialog-buttons">
+      <button type="button" class="copy-btn danger" id="own-unit-delete" hidden>Remove</button>
+      <button type="button" class="copy-btn" id="own-unit-cancel">Cancel</button>
+      <button type="submit" class="primary-btn">Save</button>
     </div>
   </form>
 </dialog>

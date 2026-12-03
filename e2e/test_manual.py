@@ -59,6 +59,23 @@ def demo(api, data_dir):
             assert r.status_code == 200, r.text
     api.put("/api/notebook/necrons", json=NOTEBOOK)
     api.post("/api/custom-factions", json={"name": "Szarekhan Dynasty", "base": "necrons"})
+    # Another game: a game pack (made-up points, names only) and an army from it
+    api.put("/api/settings", json={"other_games": True})
+    units = [("Legion Praetor", "HQ", 1, 1, 0, 1, 0, 0), ("Legion Tactical Squad", "Troops", 10, 20, 0, 10, 10, 0),
+             ("Legion Cataphractii Squad", "Elites", 5, 10, 0, 0, 5, 0), ("Legion Rhino", "Transports", 1, 1, 0, 1, 0, 1),
+             ("Legion Spartan", "Heavy Support", 1, 1, 0, 0, 0, 1)]
+    pack = {"format": "vibehammer-game-pack", "version": 1,
+            "game": {"name": "Horus Heresy", "edition": "3rd", "author": "Demo"},
+            "factions": [{"name": "Legiones Astartes", "units": [
+                {"name": n, "section": sec, "sizes": [{"min": lo, "max": hi, "points": pts}]}
+                for n, sec, lo, hi, pts, *_ in units]}]}
+    api.post("/api/games/import", content=json.dumps(pack))
+    heresy = api.post("/api/custom-factions", json={"name": "Sons of Horus", "game": "horus-heresy",
+                                                   "game_faction": "legiones-astartes"}).json()["id"]
+    pack_units = {u["name"]: u["unit_id"] for u in api.get(f"/api/units/{heresy}").json()}
+    for name, *_, ready, built, sprue in units:
+        api.post("/api/inventory/update", json={"faction_id": heresy, "unit_id": pack_units[name], "unit_name": name,
+                                                "battle_ready": ready, "built": built, "owned": sprue})
     # A list built from a real GW app export (names and points only), saved as if the AI had made it.
     parsed = import_list((ROOT / "tests" / "fixtures" / "gw_necrons_de_attached.txt").read_text())
     ids = {u["name"]: u["unit_id"] for u in parsed["units"]}
@@ -109,6 +126,11 @@ def test_manual_screenshots(page, demo):
     page.wait_for_timeout(300)
     snap(page, "notebook", page.locator("#notebook"))
     page.click("#notebook summary")
+    army = next(o for o in page.locator("#faction-select option").all() if "Sons of Horus" in o.inner_text())
+    page.select_option("#faction-select", army.get_attribute("value"))
+    page.wait_for_selector("#units-list h3.inventory-section")
+    snap(page, "other-game")
+    page.select_option("#faction-select", "necrons")
 
     tab(page, "tab-lists")
     page.select_option("#lists-faction", "necrons")
@@ -147,6 +169,11 @@ def test_manual_screenshots(page, demo):
     page.wait_for_selector("#opponent-list-status:not(:empty)")
     page.locator("#opponent-list-text").evaluate("el => { el.scrollTop = 0; el.scrollIntoView({block: 'center'}); }")
     snap(page, "opponent-list")
+
+    tab(page, "tab-games")
+    page.click('[data-open-game="horus-heresy"]')
+    page.wait_for_selector(".pack-unit")
+    snap(page, "game-pack-editor", page.locator("#game-editor"))
 
     tab(page, "tab-data")
     snap(page, "data")

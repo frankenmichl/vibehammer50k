@@ -10,12 +10,13 @@ using it.
 
 - [Overview](#overview)
 - [Your collection](#your-collection)
+- [Armies of other games](#armies-of-other-games)
 - [The hobby notebook](#the-hobby-notebook)
 - [Lists](#lists)
 - [Editing a list](#editing-a-list)
 - [Building a list with AI](#building-a-list-with-ai)
 - [Entering a list in the GW app](#entering-a-list-in-the-gw-app)
-- [Your data](#your-data)
+- [Settings and your data](#settings-and-your-data)
 - [Tips for the iPad](#tips-for-the-ipad)
 
 > The pictures show a demo collection. Datasheet profiles are hidden in them,
@@ -31,7 +32,7 @@ years to come), which units are in your core ★, your saved lists and the first
 line of each army's colour scheme. The army you worked on last comes first.
 
 Each card takes you straight to that army's **📦 Collection**, its **📜 Lists**,
-or to **🤖 Build** a new list.
+or to **🤖 Build** a new list. (🏠 in the tab bar brings you back here.)
 
 ## Your collection
 
@@ -61,6 +62,33 @@ On each unit:
 Angels, or a second Necron dynasty with its own collection, notebook and lists.
 **Move to…** moves a collection between armies, e.g. Space Marines that turned
 out to be Raven Guard.
+
+## Armies of other games
+
+Collecting for more than 40k? Switch on **⚙️ Settings → 🎲 Other games**. A
+**🎲 Games** tab appears, and **+ New army** offers **Another game**.
+
+The app has no rules data for other games (and doesn't ship any), so a game
+comes as a **game pack**: its factions and their units, each with a section
+(*HQ*, *Troops*… they become the headings), squad sizes and points. That is
+everything collection and list building need, and nothing more: no
+datasheets, profiles or rules texts.
+
+![The game pack editor](images/game-pack-editor.png)
+
+In **🎲 Games**, start a pack with **+ New game**, add factions and units, and
+**💾 Save**. **⬇ Export** gives you a file to share; **⬆ Import a pack…** reads
+one that a friend made. Importing keeps only the known fields, so nothing else
+travels along in a pack.
+
+![A Horus Heresy army](images/other-game.png)
+
+Then make an army of that game in the inventory (**+ New army → Another game**,
+pick the game and faction). Its units come from the pack; **+ Add unit** and
+**✏️** add or change units right there, and they go into the pack for every army
+of that faction. Counting, the Pile of Opportunity, ★ core units, the notebook,
+the overview and backups work just as for 40k. Lists and the AI builder are for
+40k only, for now.
 
 ## The hobby notebook
 
@@ -179,11 +207,12 @@ once it's in the app; the ticks are remembered, so you can switch between the
 two apps on your iPad without losing your place. **📋 Copy as text** gives the
 same in the app's own export format.
 
-## Your data
+## Settings and your data
 
 ![Backups and rules data](images/data.png)
 
-Everything you enter stays on your machine. Under **⚙️ Data**:
+Everything you enter stays on your machine. Under **⚙️ Settings**, besides the
+switch for other games:
 
 - **Backups** – download everything (collection, notebooks, lists, your meta
   edits) as one file, and restore it later or on another machine. The app also

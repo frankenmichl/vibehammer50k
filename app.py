@@ -20,10 +20,13 @@ from config import (DB_PATH, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT
                     LOCK_LLM_URLS, STATIC_DIR)
 from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datasheets, fetch_detachments_for_faction,
                       fetch_units_for_faction)
-from inventory import (add_custom_faction, delete_custom_faction, get_faction_model_counts, get_notebook,
-                       load_inventory, move_collection, save_notebook, unit_builds, update_unit_inventory)
-from factions import (allows_unit, base_of, chapters_of, custom_factions, group_of, is_chapter_army, is_custom,
-                      known_base, label, name_of, new_custom_id, rules_faction, unit_faction)
+import game_packs
+from inventory import (add_custom_faction, army_game, delete_custom_faction, delete_game, delete_pack_unit,
+                       get_faction_model_counts, get_game, get_games, get_notebook, get_settings, load_inventory,
+                       move_collection, save_game, save_notebook, save_pack_unit, save_settings, unit_builds,
+                       update_unit_inventory)
+from factions import (allows_unit, base_of, chapters_of, custom_factions, game_of, group_of, is_chapter_army,
+                      is_custom, known_base, label, name_of, new_custom_id, rules_faction, unit_faction)
 from list_builder import ArmyContext, explain_army_list, generate_army_list
 from gw_export import gw_export
 from list_import import _languages as gw_language_packs
@@ -116,12 +119,16 @@ def api_factions():
         total = counts.get(f_id, 0)
         base = base_of(f_id)
         return {"id": f_id, "name": name_of(f_id), "parent": parent, "base": base,
-                "base_name": name_of(base) if base else None, "custom": base is not None,
-                "total_models": total, "has_models": total > 0}
+                "base_name": name_of(base) if base else None, "custom": is_custom(f_id),
+                "game": game_of(f_id), "total_models": total, "has_models": total > 0}
 
     own_by_group: dict[str, list[str]] = {}
+    other_games: list[str] = []
     for f_id in sorted(custom_factions(), key=name_of):
-        own_by_group.setdefault(group_of(f_id), []).append(f_id)
+        if game_of(f_id):
+            other_games.append(f_id)
+        else:
+            own_by_group.setdefault(group_of(f_id), []).append(f_id)
 
     top = sorted((entry(f) for f in fetch_all_faction_ids()),
                  key=lambda x: (not x["has_models"], -x["total_models"], x["id"]))
@@ -130,6 +137,8 @@ def api_factions():
         result.append(f)
         result.extend(entry(c, f["id"]) for c in chapters_of(f["id"]))
         result.extend(entry(c, f["id"]) for c in own_by_group.get(f["id"], []))
+    # Armies of other games last, by game
+    result.extend(entry(f) for f in sorted(other_games, key=lambda f: (game_of(f).lower(), name_of(f).lower())))
     return result
 
 
@@ -206,6 +215,7 @@ def api_overview():
             "id": f_id,
             "name": name_of(f_id),
             "base_name": name_of(base_of(f_id)) if base_of(f_id) else None,
+            "game": game_of(f_id),
             "group": group_of(f_id),
             "models": total,
             **counts,
@@ -224,21 +234,156 @@ def api_overview():
 
 class CustomFactionRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60)
-    base: str
+    base: str | None = None                                 # a 40k faction or chapter, or:
+    game: str | None = Field(default=None, max_length=80)   # a game pack's id
+    game_faction: str | None = Field(default=None, max_length=80)   # and a faction in it
 
 
 @app.post("/api/custom-factions")
 def api_add_custom_faction(req: CustomFactionRequest):
-    """An own army based on any faction or chapter, e.g. a successor chapter."""
+    """An own army based on any faction or chapter, e.g. a successor chapter,
+    or an army of another game, whose units the player lists themselves."""
     name = req.name.strip()
+    game = (req.game or "").strip()
     playable = set(fetch_all_faction_ids())
-    if not known_base(req.base) or unit_faction(req.base) not in playable:
+    if game:
+        pack = get_game(game)
+        if pack is None or game_packs.find_faction(pack, req.game_faction or "") is None:
+            raise HTTPException(status_code=400, detail="Pick a game and one of its factions.")
+    elif not req.base or not known_base(req.base) or unit_faction(req.base) not in playable:
         raise HTTPException(status_code=400, detail=f"Can't base an army on '{req.base}'.")
     if not name or any(name_of(f).lower() == name.lower() for f in [*custom_factions(), *playable]):
         raise HTTPException(status_code=400, detail=f"An army called '{name}' already exists.")
     f_id = new_custom_id(name)
-    add_custom_faction(f_id, name, req.base)
-    return {"id": f_id, "name": name, "base": req.base}
+    add_custom_faction(f_id, name, None if game else req.base, game or None, req.game_faction if game else None)
+    return {"id": f_id, "name": name, "base": None if game else req.base, "game": game or None}
+
+
+# --- Other games: settings, game packs, units of an army from a pack ------------------
+class SettingsRequest(BaseModel):
+    other_games: bool | None = None
+
+
+@app.get("/api/settings")
+def api_settings():
+    return get_settings()
+
+
+@app.put("/api/settings")
+def api_save_settings(req: SettingsRequest):
+    return save_settings({k: v for k, v in req.model_dump().items() if v is not None})
+
+
+@app.get("/api/games")
+def api_games():
+    """The player's game packs, without their unit lists."""
+    return sorted(({**p["game"], "factions": [{"id": f["id"], "name": f["name"], "units": len(f["units"])}
+                                              for f in p["factions"]]}
+                   for p in get_games().values()), key=lambda g: g["name"].lower())
+
+
+@app.get("/api/games/{game_id}")
+def api_game(game_id: str):
+    pack = get_game(game_id)
+    if pack is None:
+        raise HTTPException(status_code=404, detail="No such game.")
+    return pack
+
+
+class NewGameRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+@app.post("/api/games")
+def api_new_game(req: NewGameRequest):
+    pack = game_packs.new_pack(req.name)
+    if pack["game"]["id"] in get_games():
+        raise HTTPException(status_code=400, detail=f"There already is a game called '{req.name.strip()}'.")
+    return save_game(pack)
+
+
+@app.put("/api/games/{game_id}")
+def api_save_game(game_id: str, pack: dict):
+    """The whole pack from the editor; checked, and kept under its old id."""
+    if get_game(game_id) is None:
+        raise HTTPException(status_code=404, detail="No such game.")
+    try:
+        pack = game_packs.clean_pack({**pack, "game": {**(pack.get("game") or {}), "id": game_id}})
+    except game_packs.PackError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return save_game(pack)
+
+
+@app.delete("/api/games/{game_id}")
+def api_delete_game(game_id: str):
+    in_use = [name_of(f) for f, e in custom_factions().items() if e.get("game") == game_id]
+    if in_use:
+        raise HTTPException(status_code=400, detail="Still used by " + ", ".join(in_use) + ".")
+    delete_game(game_id)
+    return {"deleted": game_id}
+
+
+@app.get("/api/games/{game_id}/export")
+def api_export_game(game_id: str):
+    pack = get_game(game_id)
+    if pack is None:
+        raise HTTPException(status_code=404, detail="No such game.")
+    return Response(json.dumps(pack, indent=1, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{game_id}.vhpack.json"'})
+
+
+MAX_PACK_BYTES = 5 * 1024 * 1024
+
+
+@app.post("/api/games/import")
+async def api_import_game(request: Request, replace: bool = False):
+    """A pack someone shared; checked and reduced to the known fields."""
+    body = await request.body()
+    if len(body) > MAX_PACK_BYTES:
+        raise HTTPException(status_code=413, detail="That file is far too big for a game pack.")
+    try:
+        pack = game_packs.clean_pack(json.loads(body))
+    except ValueError as e:      # JSON errors and PackError
+        raise HTTPException(status_code=400, detail=str(e) if isinstance(e, game_packs.PackError)
+                            else "That file is not valid JSON.")
+    if pack["game"]["id"] in get_games() and not replace:
+        raise HTTPException(status_code=409, detail=f"You already have {pack['game']['name']}.")
+    return save_game(pack)
+
+
+class PackUnitRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    section: str = Field(default="", max_length=80)
+    sizes: list[dict] | None = None
+
+
+def _pack_error(e: Exception):
+    raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/catalogue/{faction_id}")
+def api_add_pack_unit(faction_id: str, req: PackUnitRequest):
+    """A unit added from the inventory goes into the army's game pack."""
+    try:
+        return save_pack_unit(faction_id, req.name, req.section, sizes=req.sizes)
+    except game_packs.PackError as e:
+        _pack_error(e)
+
+
+@app.put("/api/catalogue/{faction_id}/{unit_id}")
+def api_change_pack_unit(faction_id: str, unit_id: str, req: PackUnitRequest):
+    try:
+        return save_pack_unit(faction_id, req.name, req.section, unit_id, sizes=req.sizes)
+    except game_packs.PackError as e:
+        _pack_error(e)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such unit.")
+
+
+@app.delete("/api/catalogue/{faction_id}/{unit_id}")
+def api_delete_pack_unit(faction_id: str, unit_id: str):
+    delete_pack_unit(faction_id, unit_id)
+    return {"deleted": unit_id}
 
 
 @app.delete("/api/custom-factions/{faction_id}")
@@ -252,6 +397,8 @@ def api_delete_custom_faction(faction_id: str):
 
 @app.get("/api/units/{faction_id}")
 def api_units(faction_id: str):
+    if game_of(faction_id):
+        return _game_units(faction_id)
     # A chapter offers the Astartes units, without other chapters' units,
     # and keeps its own collection.
     db_units = [u for u in fetch_units_for_faction(unit_faction(faction_id))
@@ -287,6 +434,25 @@ def api_units(faction_id: str):
             "notes": saved.get("notes", ""),
             "core": bool(saved.get("core")),
             "banned": bool(saved.get("banned")),
+        })
+    return result
+
+
+def _game_units(faction_id: str) -> list[dict]:
+    """An army of another game: its faction's units from the game pack, with this
+    army's counts."""
+    _, faction = army_game(faction_id)
+    saved = {u["unit_id"]: u for u in load_inventory().get("factions", {}).get(faction_id, {}).get("units", [])}
+    result = []
+    for u in (faction or {}).get("units", []):
+        mine = saved.get(u["id"], {})
+        models = mine.get("models", {})
+        result.append({
+            "unit_id": u["id"], "name": u["name"], "keywords": "", "section": u.get("section") or "",
+            "points": game_packs.points_text(u), "sizes": u.get("sizes"), "weapon_names": [], "restricted_to": "",
+            "own_unit": True, "battle_ready": models.get("battle_ready", 0), "built": models.get("built", 0),
+            "owned": models.get("owned", 0), "builds": unit_builds(mine), "notes": mine.get("notes", ""),
+            "core": bool(mine.get("core")), "banned": False,
         })
     return result
 

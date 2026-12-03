@@ -16,7 +16,7 @@ def test_factions_sorted_by_owned_models(client):
                                                "unit_name": "Gretchin", "battle_ready": 11, "built": 0, "owned": 0})
     factions = client.get("/api/factions").json()
     assert factions[0] == {"id": "orks", "name": "Orks", "parent": None, "base": None, "base_name": None,
-                           "custom": False, "total_models": 11, "has_models": True}
+                           "custom": False, "game": None, "total_models": 11, "has_models": True}
     names = {f["id"]: f["name"] for f in factions}
     assert names["tau-empire"] == "T’au Empire" and names["emperors-children"] == "Emperor’s Children"
 
