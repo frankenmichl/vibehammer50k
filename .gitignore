@@ -14,8 +14,9 @@ __pycache__/
 
 # Real list exports for local testing; they can contain rules text, never commit them.
 samples/
-# Results of `make eval` (real model runs).
+# Results of `make eval` (real model runs) and screenshots of `make e2e`.
 eval-results/
+e2e-results/
 # Automatic snapshots of the player's data.
 backups/
 vibehammer-backup-*.json

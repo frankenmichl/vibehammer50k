@@ -206,6 +206,12 @@ The suite builds its own temporary database and uses temporary copies of
 backends are replaced by fakes that return canned replies, so no LLM or API key
 is needed.
 
+`make e2e` clicks through the app in a headless Chromium: tabs, a saved list
+in the app's order, the 📱 checklist, wargear steppers and switches in the
+editor, saving, the unit picker and inventory. It fails on any JavaScript error
+or failed request and keeps screenshots in `e2e-results/`. Playwright and the
+browser (about 150 MB) are installed into `.venv/` on first use.
+
 To see how a change works with a real model, `make eval` builds lists for a mix
 of armies, one after another, and writes a table (legal, points, attempts,
 time, how much the model managed on its own and how much the app added) plus

@@ -1,0 +1,4 @@
+# Browser tests (make e2e): Playwright drives a headless Chromium, which is
+# installed into .venv/ms-playwright, not into your home directory.
+-r requirements-dev.txt
+playwright>=1.45
