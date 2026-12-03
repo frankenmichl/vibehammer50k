@@ -122,3 +122,54 @@ def test_only_armies_of_other_games_take_pack_units(client):
     assert client.post("/api/catalogue/necrons", json={"name": "Not a Necron"}).status_code == 400
     assert client.post("/api/custom-factions", json={"name": "No base, no game"}).status_code == 400
     assert client.post("/api/custom-factions", json={"name": "X", "game": "nope", "game_faction": "x"}).status_code == 400
+
+
+HERESY_V2 = json.loads(json.dumps(HERESY))
+HERESY_V2["version"] = 2
+HERESY_V2["organisations"] = [{"name": "Crusade", "slots": [{"section": "HQ", "min": 1, "max": 2},
+                                                           {"section": "Troops", "min": 1, "max": 4}]}]
+tactical = HERESY_V2["factions"][0]["units"][1]
+tactical["wargear"] = [{"name": "Volkite charger", "points": 5, "max": 1, "per_models": 5},
+                       {"name": "Legion vexilla", "points": 10, "max": 1}]
+tactical["max_per_list"] = 2
+
+
+def game_list(client, army, units, **extra):
+    return client.post("/api/game-lists/check", json={"faction_id": army, "roster": {"units": units},
+                                                      "points_limit": 2000, **extra}).json()
+
+
+def test_pack_v2_keeps_wargear_and_organisations(client):
+    pack = import_pack(client, HERESY_V2).json()
+    assert pack["organisations"][0]["slots"][0] == {"section": "HQ", "min": 1, "max": 2}
+    unit = pack["factions"][0]["units"][1]
+    assert unit["max_per_list"] == 2
+    assert unit["wargear"][0] == {"id": "volkite-charger", "name": "Volkite charger", "points": 5,
+                                  "max": 1, "per_models": 5}
+
+
+def test_a_game_list_is_priced_and_checked(client):
+    import_pack(client, HERESY_V2)
+    army = client.post("/api/custom-factions", json={"name": "Sons of Horus", "game": "horus-heresy",
+                                                     "game_faction": "legiones-astartes"}).json()["id"]
+    ok = game_list(client, army, [
+        {"unit_id": "legion-praetor", "is_warlord": True},
+        {"unit_id": "legion-tactical-squad", "models": 15, "wargear": {"volkite-charger": 3, "legion-vexilla": 1}},
+    ], organisation="crusade")
+    assert ok["valid"], ok["errors"]
+    squad = ok["units"][1]
+    assert squad["points"] == 100 + 5 * 10 + 3 * 5 + 10          # 15 models, 3 volkite (1 per 5), a vexilla
+    assert ok["total_points"] == 95 + squad["points"]
+    assert [s["used"] for s in ok["slots"]] == [1, 1]
+    assert "- 15x Legion Tactical Squad (3x Volkite charger, 1x Legion vexilla): 175 pts" in ok["text"]
+
+    bad = game_list(client, army, [
+        {"unit_id": "legion-tactical-squad", "models": 25, "is_warlord": True},
+        {"unit_id": "legion-tactical-squad", "models": 10, "wargear": {"volkite-charger": 3}},
+        {"unit_id": "legion-tactical-squad", "models": 10},
+    ], organisation="crusade")
+    assert not bad["valid"]
+    text = " ".join(bad["errors"])
+    for expected in ("25 models isn't a legal size", "at most 2 × Volkite charger with 10 models",
+                     "at most 2 per list", "at least 1 HQ", "The Warlord must be a character"):
+        assert expected in text, (expected, bad["errors"])

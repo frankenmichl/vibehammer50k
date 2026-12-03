@@ -380,6 +380,36 @@ def api_change_pack_unit(faction_id: str, unit_id: str, req: PackUnitRequest):
         raise HTTPException(status_code=404, detail="No such unit.")
 
 
+class GameListRequest(BaseModel):
+    faction_id: str                       # the player's army of another game
+    roster: dict                          # {"units": [{"unit_id", "models", "wargear": {id: n}, "is_warlord"}]}
+    points_limit: int = Field(default=0, ge=0, le=100_000)
+    organisation: str | None = None
+
+
+@app.get("/api/game-lists/options/{faction_id}")
+def api_game_list_options(faction_id: str):
+    """What the list editor offers an army of another game: its pack faction's
+    units (sizes, wargear, limits) and the pack's organisation charts."""
+    pack, faction = army_game(faction_id)
+    if pack is None or faction is None:
+        raise HTTPException(status_code=400, detail="This army has no game pack.")
+    return {"game": pack["game"], "army": name_of(faction_id), "sections": pack["sections"],
+            "organisations": pack.get("organisations", []), "units": faction["units"]}
+
+
+@app.post("/api/game-lists/check")
+def api_check_game_list(req: GameListRequest):
+    """Price and check a list of an army of another game (sizes, wargear,
+    copies, organisation chart, points), and give it as text."""
+    pack, faction = army_game(req.faction_id)
+    if pack is None or faction is None:
+        raise HTTPException(status_code=400, detail="This army has no game pack.")
+    result = game_packs.check_list(pack, faction, req.roster, req.points_limit, req.organisation)
+    result["text"] = game_packs.list_text(result, name_of(req.faction_id))
+    return result
+
+
 @app.delete("/api/catalogue/{faction_id}/{unit_id}")
 def api_delete_pack_unit(faction_id: str, unit_id: str):
     delete_pack_unit(faction_id, unit_id)

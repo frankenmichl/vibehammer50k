@@ -83,12 +83,29 @@ travels along in a pack.
 
 ![A Horus Heresy army](images/other-game.png)
 
+A unit can also have **⚙️ Wargear & limits**: options with points and a
+limit (*at most 1 per 5 models*, or *at most 2*), and how many of it a list may
+hold. **Organisation charts** say how many units of each section a list needs
+and allows (*HQ 1–2, Troops 2–6*).
+
 Then make an army of that game in the inventory (**+ New army → Another game**,
 pick the game and faction). Its units come from the pack; **+ Add unit** and
 **✏️** add or change units right there, and they go into the pack for every army
 of that faction. Counting, the Pile of Opportunity, ★ core units, the notebook,
-the overview and backups work just as for 40k. Lists and the AI builder are for
-40k only, for now.
+the overview and backups work just as for 40k.
+
+![A list for a Horus Heresy army](images/game-list.png)
+
+**📜 Lists → New list** builds lists for such an army: pick an organisation
+chart and a points limit, add units, set squad sizes and wargear, choose a
+Warlord among the characters. Every change is checked: points, squad sizes,
+wargear limits, copies, and the chart's slots. Save it, open it again later,
+or **📋 Copy list** as text.
+
+![The list editor for other games](images/game-list-editor.png)
+
+The AI builder is for 40k only, for now: it needs the rules data the app has
+for 40k.
 
 ## The hobby notebook
 

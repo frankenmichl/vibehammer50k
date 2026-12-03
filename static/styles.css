@@ -235,6 +235,35 @@ button.add-own-unit {   /* beats .primary-btn { width: 100% } further down */
   margin-bottom: 8px;
 }
 
+.pack-unit .pack-more {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.pack-wargear {
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  border-left: 3px solid var(--line);
+}
+
+.pack-wg, .pack-slot {
+  display: grid;
+  grid-template-columns: minmax(140px, 2fr) repeat(3, 90px) auto;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 6px;
+}
+
+.pack-slot {
+  grid-template-columns: minmax(140px, 2fr) repeat(2, 90px) auto;
+}
+
+.pack-wg input, .pack-slot input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
 @media (max-width: 900px) {
   .pack-unit {
     grid-template-columns: 1fr 1fr repeat(2, minmax(70px, 1fr));
@@ -251,6 +280,36 @@ button.add-own-unit {   /* beats .primary-btn { width: 100% } further down */
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+}
+
+/* Lists for armies of other games */
+.game-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.game-slots .slot {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--row);
+  font-size: 0.85rem;
+}
+
+.game-slots .slot.off {
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
+}
+
+.game-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.game-add select {
+  flex: 1;
 }
 
 /* Section headings inside the framed inventory list */

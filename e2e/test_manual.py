@@ -61,14 +61,23 @@ def demo(api, data_dir):
     api.post("/api/custom-factions", json={"name": "Szarekhan Dynasty", "base": "necrons"})
     # Another game: a game pack (made-up points, names only) and an army from it
     api.put("/api/settings", json={"other_games": True})
-    units = [("Legion Praetor", "HQ", 1, 1, 0, 1, 0, 0), ("Legion Tactical Squad", "Troops", 10, 20, 0, 10, 10, 0),
-             ("Legion Cataphractii Squad", "Elites", 5, 10, 0, 0, 5, 0), ("Legion Rhino", "Transports", 1, 1, 0, 1, 0, 1),
-             ("Legion Spartan", "Heavy Support", 1, 1, 0, 0, 0, 1)]
-    pack = {"format": "vibehammer-game-pack", "version": 1,
+    # (name, section, min, max, points, per model, ready, built, sprue): made-up demo points
+    units = [("Legion Praetor", "HQ", 1, 1, 100, 0, 1, 0, 0),
+             ("Legion Tactical Squad", "Troops", 10, 20, 100, 10, 10, 10, 0),
+             ("Legion Cataphractii Squad", "Elites", 5, 10, 200, 40, 0, 5, 0),
+             ("Legion Rhino", "Transports", 1, 1, 50, 0, 1, 0, 1),
+             ("Legion Spartan", "Heavy Support", 1, 1, 250, 0, 0, 0, 1)]
+    pack = {"format": "vibehammer-game-pack", "version": 2,
             "game": {"name": "Horus Heresy", "edition": "3rd", "author": "Demo"},
+            "organisations": [{"name": "Crusade (demo)", "slots": [
+                {"section": "HQ", "min": 1, "max": 2}, {"section": "Troops", "min": 2, "max": 6},
+                {"section": "Elites", "min": 0, "max": 3}, {"section": "Transports", "min": 0, "max": 6},
+                {"section": "Heavy Support", "min": 0, "max": 3}]}],
             "factions": [{"name": "Legiones Astartes", "units": [
-                {"name": n, "section": sec, "sizes": [{"min": lo, "max": hi, "points": pts}]}
-                for n, sec, lo, hi, pts, *_ in units]}]}
+                {"name": n, "section": sec, "character": sec == "HQ",
+                 "sizes": [{"min": lo, "max": hi, "points": pts, "per_model": per}],
+                 "wargear": [{"name": "Special weapon", "points": 5, "max": 1, "per_models": 5}] if lo >= 5 else []}
+                for n, sec, lo, hi, pts, per, *_ in units]}]}
     api.post("/api/games/import", content=json.dumps(pack))
     heresy = api.post("/api/custom-factions", json={"name": "Sons of Horus", "game": "horus-heresy",
                                                    "game_faction": "legiones-astartes"}).json()["id"]
@@ -76,6 +85,14 @@ def demo(api, data_dir):
     for name, *_, ready, built, sprue in units:
         api.post("/api/inventory/update", json={"faction_id": heresy, "unit_id": pack_units[name], "unit_name": name,
                                                 "battle_ready": ready, "built": built, "owned": sprue})
+    heresy_list = api.post("/api/game-lists/check", json={"faction_id": heresy, "points_limit": 1000,
+                                                          "organisation": "crusade-demo", "roster": {"units": [
+        {"unit_id": pack_units["Legion Praetor"], "is_warlord": True},
+        {"unit_id": pack_units["Legion Tactical Squad"], "models": 20, "wargear": {"special-weapon": 4}},
+        {"unit_id": pack_units["Legion Tactical Squad"], "models": 10, "wargear": {"special-weapon": 2}},
+        {"unit_id": pack_units["Legion Cataphractii Squad"], "models": 5},
+        {"unit_id": pack_units["Legion Rhino"]}]}}).json()
+    api.post("/api/lists", json={"faction_id": heresy, "name": "Spearhead", "result": heresy_list})
     # A list built from a real GW app export (names and points only), saved as if the AI had made it.
     parsed = import_list((ROOT / "tests" / "fixtures" / "gw_necrons_de_attached.txt").read_text())
     ids = {u["name"]: u["unit_id"] for u in parsed["units"]}
@@ -127,10 +144,20 @@ def test_manual_screenshots(page, demo):
     snap(page, "notebook", page.locator("#notebook"))
     page.click("#notebook summary")
     army = next(o for o in page.locator("#faction-select option").all() if "Sons of Horus" in o.inner_text())
-    page.select_option("#faction-select", army.get_attribute("value"))
+    heresy_id = army.get_attribute("value")
+    page.select_option("#faction-select", heresy_id)
     page.wait_for_selector("#units-list h3.inventory-section")
     snap(page, "other-game")
     page.select_option("#faction-select", "necrons")
+    tab(page, "tab-lists")
+    page.select_option("#lists-faction", heresy_id)
+    page.locator(".saved-open").first.click()
+    page.wait_for_selector("#game-list-edit")
+    snap(page, "game-list")
+    page.click("#game-list-edit")
+    page.wait_for_selector("#game-status:has-text('legal')")
+    snap(page, "game-list-editor")
+    page.click("#game-list-cancel")
 
     tab(page, "tab-lists")
     page.select_option("#lists-faction", "necrons")

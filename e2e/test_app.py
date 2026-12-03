@@ -194,6 +194,91 @@ def test_other_games_with_a_game_pack(page, api):
 
 
 
+HERESY_PACK = {
+    "format": "vibehammer-game-pack", "version": 2, "game": {"name": "Heresy Test"},
+    "organisations": [{"name": "Crusade", "slots": [{"section": "HQ", "min": 1, "max": 2},
+                                                   {"section": "Troops", "min": 1, "max": 4}]}],
+    "factions": [{"name": "Legiones Astartes", "units": [
+        {"name": "Legion Praetor", "section": "HQ", "character": True, "sizes": [{"min": 1, "max": 1, "points": 95}]},
+        {"name": "Legion Tactical Squad", "section": "Troops", "max_per_list": 2,
+         "sizes": [{"min": 10, "max": 20, "points": 100, "per_model": 10}],
+         "wargear": [{"name": "Volkite charger", "points": 5, "max": 1, "per_models": 5}]}]}],
+}
+
+
+def game_army(api, name):
+    import json as _json
+    api.put("/api/settings", json={"other_games": True})
+    api.post("/api/games/import", params={"replace": "true"}, content=_json.dumps(HERESY_PACK))
+    return api.post("/api/custom-factions", json={"name": name, "game": "heresy-test",
+                                                  "game_faction": "legiones-astartes"}).json()["id"]
+
+
+def test_pack_editor_wargear_and_organisation_charts(page, api):
+    game_army(api, "Editor Legion")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    open_tab(page, "tab-games")
+    page.click('[data-open-game="heresy-test"]')
+    page.wait_for_selector(".pack-unit")
+    praetor = page.locator(".pack-unit").first
+    praetor.locator("[data-u-expand]").click()
+    praetor = page.locator(".pack-unit").first
+    praetor.locator("[data-w-add]").click()
+    praetor = page.locator(".pack-unit").first
+    praetor.locator('.pack-wg [data-w="name"]').fill("Paragon blade")
+    praetor.locator('.pack-wg [data-w="points"]').fill("10")
+    praetor.locator('[data-u="max_per_list"]').fill("1")
+    page.click("#pack-add-slot")
+    slot = page.locator(".pack-slot").last
+    slot.locator('[data-s="section"]').fill("Elites")
+    slot.locator('[data-s="max"]').fill("2")
+    page.click("#pack-save")
+    page.wait_for_selector("#pack-status:has-text('Saved')")
+    shot(page, "pack-editor-wargear")
+    pack = api.get("/api/games/heresy-test").json()
+    unit = pack["factions"][0]["units"][0]
+    assert unit["max_per_list"] == 1
+    assert unit["wargear"] == [{"id": "paragon-blade", "name": "Paragon blade", "points": 10, "max": 1, "per_models": 0}]
+    assert pack["organisations"][0]["slots"][-1] == {"section": "Elites", "min": 0, "max": 2}
+
+
+def test_a_list_for_an_army_of_another_game(page, api):
+    army = game_army(api, "List Legion")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    open_tab(page, "tab-lists")
+    page.select_option("#lists-faction", army)
+    assert page.locator("#lists-ai").is_hidden()                 # no AI builder for other games
+    page.click("#lists-new")
+    page.wait_for_selector("#game-status")
+    page.select_option("#game-add-unit", "legion-tactical-squad")
+    page.click("#game-add-btn")
+    page.wait_for_selector("#game-status:has-text('at least 1 HQ')" if False else "#game-problems .warn-box")
+    assert "at least 1 HQ" in page.locator("#game-problems").inner_text()
+    page.select_option("#game-add-unit", "legion-praetor")
+    page.click("#game-add-btn")
+    praetor = page.locator(".edit-card", has_text="Legion Praetor")
+    praetor.locator('[data-gact="warlord"]').click()
+    squad = page.locator(".edit-card", has_text="Legion Tactical Squad")
+    for _ in range(5):                                           # 10 -> 15 models
+        page.locator(".edit-card", has_text="Legion Tactical Squad").locator('[data-gact="bigger"]').click()
+    for _ in range(3):                                           # 3 volkite chargers (1 per 5)
+        page.locator(".edit-card", has_text="Legion Tactical Squad").locator('[data-gact="wg-more"]').click()
+    page.wait_for_selector("#game-status:has-text('legal')")
+    assert page.locator("#game-status").inner_text().startswith("260 / 2000 pts")   # 95 + 150 + 15
+    shot(page, "game-list-editor")
+    page.click("#game-list-save")
+    page.wait_for_selector("#game-list-copy")
+    view = page.locator("#lists-output").inner_text()
+    assert "15× Legion Tactical Squad" in view and "3x Volkite charger" in view and "👑 Warlord" in view
+    shot(page, "game-list")
+    # Edit opens it again with everything in place
+    page.click("#game-list-edit")
+    page.wait_for_selector("#game-status:has-text('legal')")
+    assert page.locator(".edit-card", has_text="Legion Tactical Squad").locator(".count-val").first.inner_text() == "15"
+
+
 def test_choices_are_remembered_across_reloads(page, api):
     """Remembered fields (army, settings) come back after a reload."""
     open_tab(page, "tab-inventory")
