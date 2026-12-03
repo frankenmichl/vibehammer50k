@@ -16,6 +16,7 @@ from wargear import complete_wargear, interpret_loadout, options_line, standard_
 from llm import LLMError, extract_json, make_chat
 from repair import fix_roster
 from inventory import describe_builds, get_notebook, load_inventory, models_for_loadout, unit_builds
+from config import OLLAMA_NUM_CTX
 from meta import get_faction_meta, load_meta_guides
 
 MAX_ATTEMPTS = 4
@@ -976,12 +977,13 @@ def _attachment_role(unit_id: str, faction_id: str) -> str:
         return "leader"
 
 
-# A local model's context (num_ctx 24576 tokens) must hold the prompt, the answer
-# (up to 4096 tokens) and, on a retry, the previous answer plus feedback. Beyond
-# that Ollama silently drops the start of the conversation, rules included; a
-# 2000-point Space Marine prompt measured 21,400 tokens and the model built
-# lists of 800-1600 points. About 2.7 characters per token.
-CANDIDATE_BUDGET_CHARS = 30000
+# A local model's context (OLLAMA_NUM_CTX tokens) must hold the prompt, the answer
+# (up to 4096 tokens) and, on a retry, the previous answer plus feedback (about
+# 4500). Beyond that Ollama silently drops the start of the conversation, rules
+# included; a 2000-point Space Marine prompt measured 21,400 tokens and the
+# model built lists of 800-1600 points. About 2.66 characters per token; the
+# rest of the prompt (rules, detachments, briefing) takes about 12,000 characters.
+CANDIDATE_BUDGET_CHARS = max(20000, int((OLLAMA_NUM_CTX - 8600) * 2.66) - 12000)
 
 
 def fit_candidates(parts: list[dict], budget: int = CANDIDATE_BUDGET_CHARS) -> list[str]:

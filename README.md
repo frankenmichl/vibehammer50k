@@ -53,6 +53,7 @@ Set these in `compose.yaml` (or with `-e`):
 |---|---|---|
 | `OLLAMA_URL` | `http://host.docker.internal:11434` in compose | Your Ollama server |
 | `OLLAMA_MODEL` | `qwen3.6:35b` | Model preselected in the list builder |
+| `OLLAMA_NUM_CTX` | `24576` | The local model's context window in tokens. Bigger lets more of a big army's datasheets into the prompt but needs more GPU memory. Setting `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` **on the Ollama server** roughly halves that memory. |
 | `ANTHROPIC_API_KEY` | – | Enables Claude |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | |
 | `OPENAI_API_KEY` | – | Key for an OpenAI-compatible API; only ever sent to `OPENAI_BASE_URL` |

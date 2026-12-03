@@ -60,3 +60,25 @@ def test_chapters_without_own_meta_are_asked_for_chapter_units():
     assert any("Sanguinary Guard" in line for line in marked)
     assert not any("Wolf" in line for line in marked)           # only this chapter's units
     assert ArmyContext("necrons", 2000, "shopping", None, None).chapter_note == ""
+
+
+def test_context_size_is_configurable(monkeypatch):
+    import importlib
+
+    import config
+    monkeypatch.setenv("OLLAMA_NUM_CTX", "32768")
+    assert importlib.reload(config).OLLAMA_NUM_CTX == 32768
+    monkeypatch.setenv("OLLAMA_NUM_CTX", "2048")          # too small for any list: the floor
+    assert importlib.reload(config).OLLAMA_NUM_CTX == 8192
+    monkeypatch.delenv("OLLAMA_NUM_CTX")
+    assert importlib.reload(config).OLLAMA_NUM_CTX == 24576
+
+
+def test_ollama_gets_the_configured_context(client, fake_ollama, monkeypatch):
+    import llm
+    monkeypatch.setattr(llm, "OLLAMA_NUM_CTX", 32768)
+    from tests.rosters import valid_necrons
+    from tests.test_api import GENERATE
+    requests = fake_ollama([valid_necrons()])
+    assert client.post("/api/generate", json=GENERATE).status_code == 200
+    assert requests[0]["options"]["num_ctx"] == 32768

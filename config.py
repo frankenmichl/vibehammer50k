@@ -17,6 +17,10 @@ DEFAULT_META_PATH = BASE_DIR / "meta_guides.json"
 
 DEFAULT_OLLAMA_URL = os.environ.get("OLLAMA_URL") or "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL") or "qwen3.6:35b"
+# Context window of the local model, in tokens. Bigger fits more of a big army's
+# datasheets in the prompt but needs more GPU memory; Ollama's KV-cache options
+# (OLLAMA_FLASH_ATTENTION=1, OLLAMA_KV_CACHE_TYPE=q8_0) roughly halve that memory.
+OLLAMA_NUM_CTX = max(8192, int(os.environ.get("OLLAMA_NUM_CTX") or 24576))
 DEFAULT_CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL") or "claude-opus-5-5"
 # OPENAI_API_KEY is only ever sent to this address, never to a URL typed in the browser.
 DEFAULT_OPENAI_URL = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")

@@ -12,7 +12,7 @@ import re
 import anthropic
 import httpx
 
-from config import DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_URL
+from config import DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_URL, OLLAMA_NUM_CTX
 
 PROVIDERS = ("ollama", "anthropic", "openai")
 
@@ -71,7 +71,7 @@ class OllamaChat:
             "think": self.think,
             # num_predict stops a runaway answer (seen: 41k characters looping over
             # units) after a few minutes; a full list needs well under 2k tokens.
-            "options": {"temperature": 0.3, "num_ctx": 24576, "num_predict": 4096},
+            "options": {"temperature": 0.3, "num_ctx": OLLAMA_NUM_CTX, "num_predict": 4096},
             "stream": True,
         }
         parts: list[str] = []
