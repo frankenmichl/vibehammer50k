@@ -19,3 +19,9 @@ def test_reading_needs_no_header():
 
 def test_the_app_header_passes(client):
     assert client.post("/api/validate", json={"faction_id": "necrons", "roster": {}}).status_code != 403
+
+
+def test_restore_refuses_huge_files(client, monkeypatch):
+    import app as app_module
+    monkeypatch.setattr(app_module, "MAX_BACKUP_BYTES", 100)
+    assert client.post("/api/restore", content=b"{" + b" " * 200 + b"}").status_code == 413

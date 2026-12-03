@@ -466,10 +466,16 @@ def api_backup():
                     headers={"Content-Disposition": f'attachment; filename="vibehammer-backup-{date.today()}.json"'})
 
 
+MAX_BACKUP_BYTES = 50 * 1024 * 1024   # a real backup is well under 1 MB
+
+
 @app.post("/api/restore")
 async def api_restore(request: Request):
+    body = await request.body()
+    if len(body) > MAX_BACKUP_BYTES:
+        raise HTTPException(status_code=413, detail="That file is far too big for a backup.")
     try:
-        data = await request.json()
+        data = json.loads(body)
     except ValueError:
         raise HTTPException(status_code=400, detail="That file is not valid JSON.")
     try:
