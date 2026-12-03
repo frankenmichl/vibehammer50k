@@ -1980,9 +1980,10 @@ for (const panel of ["roster-output", "lists-output"]) {
 async function saveEdit() {
   const r = editState.result;
   if (!r || !(r.units || []).length) return;
-  // Keep the wargear typed in the editor with the saved list.
+  // Keep wargear typed as free text, for units without wargear data; checked
+  // wargear (steppers, switches) is already in the result's loadout line.
   (r.units || []).forEach((u, i) => {
-    if (editState.roster.units[i]) u.loadout = editState.roster.units[i].loadout;
+    if (editState.roster.units[i] && !u.wargear) u.loadout = editState.roster.units[i].loadout;
   });
   const res = await fetch("/api/lists", {
     method: "POST", headers: { "Content-Type": "application/json" },
