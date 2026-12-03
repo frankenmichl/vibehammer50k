@@ -87,3 +87,14 @@ def test_units_carry_their_app_section(client):
     assert sections["necron-warriors"] == "BATTLELINE"
     assert sections["ghost-ark"] == "DEDICATED TRANSPORTS"
     assert sections["monolith"] == "OTHER DATASHEETS"
+
+
+def test_an_attachment_written_both_ways_is_no_warning(client):
+    """Seen in real runs: Jain Zar -> Howling Banshees and Banshees -> Jain Zar."""
+    roster = valid_necrons()
+    leader = next(u for u in roster["units"] if u.get("attached_to"))
+    led = next(u for u in roster["units"] if u["unit_id"] == leader["attached_to"])
+    led["attached_to"] = leader["unit_id"]
+    data = check(client, roster)
+    assert data["units"][0]["attached_to"] == leader["attached_to"]
+    assert not any("Ignored 'attached_to'" in w for w in data["warnings"])

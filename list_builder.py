@@ -394,6 +394,11 @@ def validate_and_price_roster(
                 continue
             leader_idx = next((i for i, u in enumerate(priced_units)
                                if u["unit_id"] == target_id and i not in leading), None)
+            # Written both ways (leader -> unit and unit -> leader): the pair is
+            # already there, nothing to report.
+            already = any(priced_units[i]["unit_id"] == target_id and t == uid for i, t in pending_attachments)
+            if leader_idx is None and already:
+                continue
             if leader_idx is None:
                 warnings.append(
                     f"Ignored 'attached_to' on '{priced_units[idx]['name']}': it pointed at its leader "
