@@ -10,11 +10,12 @@ LAN_PREFIX ?= 192.168.1.
 BIND ?= $(or $(shell ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $$4); print $$4}' | grep -F -m1 '$(LAN_PREFIX)'),127.0.0.1)
 PORT ?= 8000
 
-.PHONY: help install install-dev db run dev test clean distclean image container update backup
+.PHONY: help install install-dev db run dev test eval clean distclean image container update backup
 
 help:
 	@echo "make install    create .venv and install requirements"
 	@echo "make test       run the test suite (installs pytest on first use)"
+	@echo "make eval       build lists for several armies with the real model (slow; see eval.py)"
 	@echo "make db         build wh40k.db from the wh40kdc dataset"
 	@echo "make run        start the app on http://$(BIND):$(PORT)"
 	@echo "make dev        same as run, restarts on code changes"
@@ -42,6 +43,11 @@ $(DEV_STAMP): $(STAMP) requirements-dev.txt
 
 test: $(DEV_STAMP)
 	$(BIN)/python -m pytest $(ARGS)
+
+# Real model runs, one army after another; results in eval-results/ (git-ignored).
+# E.g. make eval ARGS="--armies blood-angels space-wolves"
+eval: $(STAMP) wh40k.db
+	$(BIN)/python eval.py $(ARGS)
 
 wh40k.db: $(STAMP) build_db.py
 	$(BIN)/python build_db.py
