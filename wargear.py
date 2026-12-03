@@ -150,7 +150,14 @@ def wargear_bounds(faction_id: str, unit_id: str, models: int) -> dict:
             for o in options:
                 o["set"] = {i: o["set"].get(i, 0) for i in sorted(every)}
             uniform.append({"model": g.get("model") or "", "options": options})
-    return {"items": items, "uniform": uniform,
+    # Items that replace each other (gauss flayer or gauss reaper): stepping one
+    # must release the others, or 20 flayers + 1 reaper make 21 weapons.
+    alternatives = []
+    for group in _bundles(faction_id, unit_id, alternatives=True):
+        ids = sorted(i for i in group if i in bounds)
+        if len(ids) > 1 and ids not in alternatives:
+            alternatives.append(ids)
+    return {"items": items, "uniform": uniform, "alternatives": alternatives,
             "choosable": any(i["min"] != i["max"] for i in items) or bool(uniform)}
 
 
@@ -223,15 +230,19 @@ def _parts(loadout: str) -> list[tuple[str, int | None]]:
     return out
 
 
-def _bundles(faction_id: str, unit_id: str) -> dict[str, set[str]]:
+def _bundles(faction_id: str, unit_id: str, alternatives: bool = False):
     """Items that come together in one choice ("Storm shield + Thunder Hammer"):
-    naming one brings the others along."""
+    naming one brings the others along. With alternatives=True: the item sets of
+    the datasheet's choice slots instead (each a set of items that replace each other)."""
     try:
         ds = dataset()
         view = ds.units.get_in_faction(unit_id, faction_id) or ds.units.get_in_faction(unit_id, unit_faction(faction_id))
         slots = ((ds.unit_composition_of(view.raw) or {}).get("loadout") or {}).get("slots") or [] if view else []
     except Exception:
         return {}
+    if alternatives:
+        return [{i["id"] for choice in slot.get("choices") or [] for i in choice}
+                for slot in slots if len(slot.get("choices") or []) > 1]
     out: dict[str, set[str]] = {}
     for slot in slots:
         for choice in slot.get("choices") or []:

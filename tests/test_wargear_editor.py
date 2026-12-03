@@ -67,3 +67,13 @@ def test_whole_unit_choices_are_one_switch(client):
     # mixing is not allowed for Immortals
     roster["units"][1]["wargear"] = {"gauss-blaster": 5, "tesla-carbine": 5}
     assert not check(client, roster)["valid"]
+
+
+def test_bounds_name_the_items_that_replace_each_other(client):
+    """Stepping a gauss reaper onto 20 flayers must release the flayers (else 21 weapons)."""
+    b = client.get("/api/wargear/necrons/necron-warriors?models=20").json()
+    assert ["gauss-flayer", "gauss-reaper"] in b["alternatives"]
+    roster = {"detachments": ["Awakened Dynasty"], "units": [
+        {"unit_id": "overlord", "models": 1, "is_warlord": True},
+        {"unit_id": "necron-warriors", "models": 20, "wargear": {"gauss-reaper": 1}}]}
+    assert check(client, roster)["units"][1]["loadout"] == "20x Close combat weapon, 19x Gauss flayer, 1x Gauss reaper"

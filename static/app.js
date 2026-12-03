@@ -1910,9 +1910,20 @@ function editAction(e) {
       return clampWargear(u).then(rerenderEditCards);
     }
     if (act === "wg-more" || act === "wg-less") {
+      const id = el.dataset.wgId;
       const n = Number(el.dataset.wgN) + (act === "wg-more" ? 1 : -1);
-      u.wargear = { ...(u.wargear || {}), [el.dataset.wgId]: n };
-      return rerenderEditCards();
+      const b = wargearBoundsCache.get(`${editState.factionId}|${u.unit_id}|${u.models}`);
+      return Promise.resolve(b).then(bounds => {
+        // Items that replace this one (gauss flayer <-> gauss reaper) are released:
+        // the check fills them in again, so 20 flayers + 1 reaper becomes 19 + 1.
+        const wargear = { ...(u.wargear || {}) };
+        for (const group of (bounds && bounds.alternatives) || []) {
+          if (group.includes(id)) group.forEach(other => { if (other !== id) delete wargear[other]; });
+        }
+        wargear[id] = n;
+        u.wargear = wargear;
+        rerenderEditCards();
+      });
     }
     if (act === "wg-set") {
       const key = `${editState.factionId}|${u.unit_id}|${u.models}`;
