@@ -2,7 +2,7 @@
 import pytest
 
 from database import fetch_detachments_for_faction, fetch_enhancements_for_faction, fetch_units_for_faction
-from list_builder import validate_and_price_roster
+from roster_check import validate_and_price_roster
 from tests.rosters import VALID_NECRONS_POINTS, valid_necrons
 
 
@@ -125,7 +125,7 @@ def test_enhancement_name_matching_is_lenient(check, name):
     ("  Veil  of Darkness ", "veil of darkness"),
 ])
 def test_enhancement_key(a, b):
-    from list_builder import enhancement_key
+    from roster_check import enhancement_key
     assert enhancement_key(a) == enhancement_key(b)
 
 
@@ -337,7 +337,7 @@ def test_enhancement_keyword_mismatch_is_readable(check):
     ("sword-of-plot-armour", None),
 ])
 def test_resolve_unit_id(necrons, raw, expected):
-    from list_builder import resolve_unit_id
+    from roster_check import resolve_unit_id
     assert resolve_unit_id(raw, necrons["units"]) == expected
 
 

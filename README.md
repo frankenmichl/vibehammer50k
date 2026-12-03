@@ -229,7 +229,9 @@ make eval ARGS="--armies blood-angels space-wolves --points 1000"
 | `saved_lists.py` | Generated lists kept per army (history, ★ kept, names) |
 | `backup.py` | Backups and daily snapshots; also a command line (`python backup.py --help`) |
 | `factions.py` | Faction names, Space Marine chapters, own armies |
-| `list_builder.py` | Prompting the LLM and validating the returned roster |
+| `list_builder.py` | Building a list with the LLM: army context, attempts, repairs, autofill, explanation |
+| `prompts.py` | What the LLM reads: prompt within the context budget, feedback after an illegal attempt |
+| `roster_check.py` | Checking and pricing a list (shared by the AI builder and the list editor) |
 | `wargear.py` | Wargear options and limits per unit; reads the LLM's wargear text into checked loadouts |
 | `gw_export.py` | A list laid out like the GW app's export (📱 checklist and text) |
 | `eval.py` | `make eval`: real model runs over several armies, summarized |

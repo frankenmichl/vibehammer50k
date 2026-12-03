@@ -2,7 +2,8 @@
 retry. A 2000-point Space Marine prompt measured 21,400 tokens of 24,576, and
 the model built lists of 800-1600 points."""
 from factions import label
-from list_builder import CANDIDATE_BUDGET_CHARS, ArmyContext, _build_prompts, fit_candidates
+from prompts import CANDIDATE_BUDGET_CHARS, _build_prompts, fit_candidates
+from list_builder import ArmyContext
 
 CHARS_PER_TOKEN = 2.66      # measured with the default local model
 PROMPT_TOKEN_LIMIT = 15000  # 24,576 minus the answer (4,096) and a retry
@@ -38,7 +39,7 @@ def test_least_important_units_are_shortened_first():
 
 def test_retry_feedback_suggests_concrete_units_for_a_points_gap():
     """A vague 'add 1210 pts' made the model write 50 Drop Pods in a row."""
-    from list_builder import retry_feedback
+    from prompts import retry_feedback
     ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
     roster = {"detachments": ["Gladius Task Force"], "units": [
         {"unit_id": "captain-in-terminator-armour", "models": 1, "is_warlord": True},
@@ -85,7 +86,7 @@ def test_ollama_gets_the_configured_context(client, fake_ollama, monkeypatch):
 
 
 def test_long_player_text_is_shortened_in_the_prompt():
-    from list_builder import MAX_OPPONENT_CHARS, _shorten
+    from prompts import MAX_OPPONENT_CHARS, _shorten
     assert _shorten("short", 10) == "short"
     long = _shorten("x" * 50_000, MAX_OPPONENT_CHARS)
     assert len(long) < MAX_OPPONENT_CHARS + 20 and long.endswith("(shortened)")

@@ -3,7 +3,7 @@ import pytest
 
 from autofill import autofill, meta_staples, only_short_on_points
 from database import fetch_detachments_for_faction, fetch_enhancements_for_faction, fetch_units_for_faction
-from list_builder import validate_and_price_roster
+from roster_check import validate_and_price_roster
 from meta import get_faction_meta
 from tests.rosters import valid_necrons
 

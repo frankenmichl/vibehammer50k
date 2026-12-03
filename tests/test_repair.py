@@ -3,7 +3,7 @@ import pytest
 
 from database import (fetch_detachments_for_faction, fetch_enhancements_for_faction,
                       fetch_leader_attachments, fetch_units_for_faction)
-from list_builder import validate_and_price_roster
+from roster_check import validate_and_price_roster
 from repair import fix_roster
 from tests.rosters import valid_necrons
 
@@ -126,7 +126,7 @@ def small_cursed_legion():
 
 def test_detachments_over_the_dp_budget_are_trimmed(ctx):
     """Seen live: an Incursion list with Cursed Legion + Skyshroud (3 DP of 2)."""
-    from list_builder import validate_and_price_roster
+    from roster_check import validate_and_price_roster
 
     def validate(r):
         return validate_and_price_roster(r, "necrons", ctx["units"], ctx["detachments"], ctx["enhancements"],

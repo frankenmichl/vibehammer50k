@@ -50,7 +50,7 @@ it runs; this file holds the rules for working on it.
 - Mind the local model's context (`OLLAMA_NUM_CTX`, 24,576 tokens by default):
   prompt, answer and one retry must fit, or Ollama silently drops the start of
   the conversation, rules included. Big armies are kept in budget by
-  `fit_candidates` in `list_builder.py`; check prompt sizes
+  `fit_candidates` in `prompts.py`; check prompt sizes
   (`tests/test_prompt_budget.py`) when adding anything to the prompt.
 - When a list is short on points, tell the model concretely what fits
   (`point_suggestions`); a bare "add N points" makes it pad with the cheapest
