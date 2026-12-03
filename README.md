@@ -12,6 +12,17 @@ A local web app for Warhammer 40,000 (11th edition) players:
   stock) using the rules data from [`wh40kdc`](https://pypi.org/project/wh40kdc/)
   and sends errors back to the model until the list is legal. You also get a
   checklist of what to paint, build or buy.
+- **List editor** – change any list or build one by hand, without an AI: squad
+  sizes in points steps, leaders, warlord, enhancements and wargear (steppers
+  and whole-unit switches within what the datasheet allows), checked as you go.
+- **📱 For the GW app** – the official app can't import lists, so every list
+  can be shown the way the app lays it out (same sections, same order, English
+  or German labels) as a checklist to tick off while typing it in there, or
+  copied as text in the app's export format.
+
+Lists, the unit picker and the inventory all use the app's order: characters,
+battleline, dedicated transports, fortifications, other datasheets,
+alphabetical within each.
 
 ## Running in a container (Docker or Podman)
 
@@ -116,6 +127,15 @@ detachment name), they are logged in ⚙️ Data → *Import problems*, from whe
 can open a pre-filled GitHub issue and attach the log. Adding a language or a
 missing term is a few lines in `gw_languages.json`; pull requests welcome.
 
+## Entering a list in the GW app
+
+Open a list and tap **📱 For the GW app**. The checklist follows the app's own
+export: the army (detachments, Force Disposition, battle size) first, then
+attached units (Leader, Support, then the unit they join), characters,
+battleline and the rest, each unit with its models and wargear. Ticks are
+remembered per list, so switching between the apps on an iPad loses nothing.
+A test checks the layout line by line against a real export from the app.
+
 ## Running from source
 
 Needs Python 3.11+, `make`, and one LLM backend for the list builder.
@@ -181,6 +201,17 @@ The suite builds its own temporary database and uses temporary copies of
 backends are replaced by fakes that return canned replies, so no LLM or API key
 is needed.
 
+To see how a change works with a real model, `make eval` builds lists for a mix
+of armies, one after another, and writes a table (legal, points, attempts,
+time, how much the model managed on its own and how much the app added) plus
+every list to `eval-results/`. With a local model that takes a few minutes per
+army and keeps the GPU busy.
+
+```sh
+make eval
+make eval ARGS="--armies blood-angels space-wolves --points 1000"
+```
+
 ## Files
 
 | File | Purpose |
@@ -194,6 +225,9 @@ is needed.
 | `backup.py` | Backups and daily snapshots; also a command line (`python backup.py --help`) |
 | `factions.py` | Faction names, Space Marine chapters, own armies |
 | `list_builder.py` | Prompting the LLM and validating the returned roster |
+| `wargear.py` | Wargear options and limits per unit; reads the LLM's wargear text into checked loadouts |
+| `gw_export.py` | A list laid out like the GW app's export (📱 checklist and text) |
+| `eval.py` | `make eval`: real model runs over several armies, summarized |
 | `repair.py` | Small app-side fixes for nearly legal lists (leaders, warlord, enhancements, overshoot) |
 | `autofill.py` | Tops up a legal-but-short roster with the faction's most-taken units |
 | `llm.py` | Chat backends: Ollama, Claude (Anthropic API), OpenAI-compatible |
@@ -205,5 +239,9 @@ is needed.
 
 ## Known limitations
 
-- Wargear is free text from the LLM; only "statically built" models are
-  checked against the weapons you marked in the inventory.
+- The LLM writes wargear as text; the app reads it into a legal loadout and
+  falls back to the standard one when it can't. Choosing the best wargear is
+  left to you (the list editor shows what each unit can take).
+- With a local model, big armies (Space Marines) leave less room in the
+  prompt: units that aren't core, meta or in your collection are described
+  without their profiles. A bigger `OLLAMA_NUM_CTX` lets more of them in.

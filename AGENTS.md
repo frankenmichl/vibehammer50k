@@ -47,6 +47,14 @@ it runs; this file holds the rules for working on it.
   round trips on squeezing out the last points.
 - Prefer app-side fixes (validation, repairs in `repair.py`) over more model
   round trips; the local model is slow.
+- Mind the local model's context (`OLLAMA_NUM_CTX`, 24,576 tokens by default):
+  prompt, answer and one retry must fit, or Ollama silently drops the start of
+  the conversation, rules included. Big armies are kept in budget by
+  `fit_candidates` in `list_builder.py`; check prompt sizes
+  (`tests/test_prompt_budget.py`) when adding anything to the prompt.
+- When a list is short on points, tell the model concretely what fits
+  (`point_suggestions`); a bare "add N points" makes it pad with the cheapest
+  unit.
 - Positive hobby language: unbuilt and unpainted models are the **"Pile of
   Opportunity"**, never the "Pile of Shame".
 - Works on an iPad: touch targets of at least 44 px on touch screens, no
@@ -58,6 +66,8 @@ it runs; this file holds the rules for working on it.
 ## Running things
 
 - `make test` runs the suite (no LLM or network needed; LLMs are faked).
+- `make eval` checks a change with the real model over several armies and
+  writes a summary table to `eval-results/`. Compare before and after.
 - `make dev` runs the app with auto-reload; `make image` / `make container` for
   Docker or Podman.
 - Real LLM runs are slow and may block someone's GPU: don't start long
