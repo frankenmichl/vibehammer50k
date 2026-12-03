@@ -82,3 +82,12 @@ def test_ollama_gets_the_configured_context(client, fake_ollama, monkeypatch):
     requests = fake_ollama([valid_necrons()])
     assert client.post("/api/generate", json=GENERATE).status_code == 200
     assert requests[0]["options"]["num_ctx"] == 32768
+
+
+def test_long_player_text_is_shortened_in_the_prompt():
+    from list_builder import MAX_OPPONENT_CHARS, _shorten
+    assert _shorten("short", 10) == "short"
+    long = _shorten("x" * 50_000, MAX_OPPONENT_CHARS)
+    assert len(long) < MAX_OPPONENT_CHARS + 20 and long.endswith("(shortened)")
+    system, user = _build_prompts("Necrons", "Orks", "y" * 50_000, 2000, [], [], [], {})
+    assert len(user) < 10_000

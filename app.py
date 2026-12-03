@@ -55,7 +55,7 @@ class UpdateInventoryRequest(BaseModel):
     built: int = Field(ge=0)
     owned: int = Field(ge=0)
     builds: list[BuildGroup] = []
-    notes: str = ""
+    notes: str = Field(default="", max_length=5000)
     core: bool = False
     banned: bool = False
 
@@ -73,7 +73,7 @@ class GenerateRequest(BaseModel):
     model: str = DEFAULT_OLLAMA_MODEL
     faction_id: str
     opponent_faction: str
-    opponent_notes: str = ""
+    opponent_notes: str = Field(default="", max_length=20000)
     points_limit: int = Field(default=2000, ge=250, le=5000)
     inventory_mode: Literal["battle_ready", "built", "owned", "shopping"] = "built"
     think: bool = False
@@ -689,7 +689,7 @@ async def api_explain(req: ExplainRequest):
 
 
 class ImportRequest(BaseModel):
-    text: str
+    text: str = Field(max_length=200_000)   # a 3000-point export is ~10k characters
 
 
 @app.post("/api/import/list")

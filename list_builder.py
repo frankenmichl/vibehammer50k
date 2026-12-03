@@ -697,7 +697,7 @@ STRICT RULES:
 
     user_prompt = (
         f"Opponent: {opponent_faction}\n"
-        f"Opponent Notes: {opponent_notes or 'Standard competitive tournament all-comers meta'}\n"
+        f"Opponent Notes: {_shorten(opponent_notes, MAX_OPPONENT_CHARS) or 'Standard competitive tournament all-comers meta'}\n"
         f"Build a FULL {points_limit}-point competitive roster with recommended wargear and enhancements.\n\n"
         f"CANDIDATE UNITS:\n" + "\n".join(prompt_candidates)
     )
@@ -827,7 +827,7 @@ class ArmyContext:
 
             leads = [b for b in leader_map.get(u_id, []) if b in names_by_id]   # ids: the names are in the list
             lead_str = f" | Can lead: {', '.join(leads)}" if leads else ""
-            note_str = f" | Note: {inv_entry['notes']}" if inv_entry.get("notes") else ""
+            note_str = f" | Note: {_shorten(inv_entry['notes'], MAX_UNIT_NOTE_CHARS)}" if inv_entry.get("notes") else ""
             if u.get("supreme_commander"):
                 warlord_str = " | Warlord-eligible, Supreme Commander"
             elif u.get("warlord_eligible"):
@@ -987,6 +987,17 @@ def _attachment_role(unit_id: str, faction_id: str) -> str:
 # model built lists of 800-1600 points. About 2.66 characters per token; the
 # rest of the prompt (rules, detachments, briefing) takes about 12,000 characters.
 CANDIDATE_BUDGET_CHARS = max(20000, int((OLLAMA_NUM_CTX - 8600) * 2.66) - 12000)
+
+
+# Free text from the player goes into the prompt; keep it from eating the
+# context budget (a described opponent list is usually 1,000-2,000 characters).
+MAX_OPPONENT_CHARS = 4000
+MAX_UNIT_NOTE_CHARS = 300
+
+
+def _shorten(text: str, limit: int) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= limit else text[:limit].rstrip() + " … (shortened)"
 
 
 def fit_candidates(parts: list[dict], budget: int = CANDIDATE_BUDGET_CHARS) -> list[str]:
