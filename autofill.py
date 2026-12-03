@@ -17,7 +17,13 @@ STAPLES_PREFIX = "Most-taken units in recent winning lists (rank order): "
 MAX_STEPS = 12
 
 # Lower sorts first.
-STAPLE, ENHANCEMENT, UPSIZE_OTHER, ADD_OTHER = range(4)
+CHAPTER, STAPLE, ENHANCEMENT, UPSIZE_OTHER, ADD_OTHER = range(5)
+# A Space Marine chapter list should have some of its own units; below this,
+# autofill adds chapter units first (the general briefing never names them).
+MIN_CHAPTER_UNITS = 2
+# A second copy of a staple ranks after every staple not in the list yet
+# (real runs kept adding a second 10-man Terminator Assault Squad).
+COPY_PENALTY = 100
 
 Validator = Callable[[dict], tuple[bool, list[str], list[str], dict]]
 
@@ -51,10 +57,11 @@ def _min_cost(unit: dict, size: int) -> int:
 
 
 def _actions(roster: dict, result: dict, unit_lookup: dict, enhancements: list[dict],
-             staple_rank: dict, avoid: set, touched: set):
+             staple_rank: dict, avoid: set, touched: set, chapter_ids: frozenset = frozenset()):
     """Yield (category, rank, description, unit_id, new_roster) candidates."""
     entries = roster["units"]
     in_roster = {e["unit_id"] for e in entries}
+    want_chapter = bool(chapter_ids) and sum(e["unit_id"] in chapter_ids for e in entries) < MIN_CHAPTER_UNITS
     room = result["points_limit"] - result["total_points"]
 
     # Enhancements from the chosen detachments on characters without one.
@@ -98,12 +105,18 @@ def _actions(roster: dict, result: dict, unit_lookup: dict, enhancements: list[d
                 continue
             new = copy.deepcopy(roster)
             new["units"].append({"unit_id": uid, "models": size, "role": "Points fill", "_auto": "added"})
-            yield (STAPLE if is_staple else ADD_OTHER, staple_rank.get(uid, 99),
-                   f"Added {size}x {unit['name']}", uid, new)
+            if want_chapter and uid in chapter_ids and uid not in in_roster:
+                # squads before characters: autofill doesn't attach leaders
+                cat, rank = CHAPTER, int("character" in unit["keywords"].lower())
+            else:
+                cat = STAPLE if is_staple else ADD_OTHER
+                rank = staple_rank.get(uid, 99) + (COPY_PENALTY if uid in in_roster else 0)
+            yield (cat, rank, f"Added {size}x {unit['name']}", uid, new)
 
 
 def autofill(roster: dict, validate: Validator, unit_lookup: dict, enhancements: list[dict],
-             staples: list[str], avoid: set) -> tuple[bool, list[str], list[str], dict, list[str]] | None:
+             staples: list[str], avoid: set, chapter_ids: frozenset = frozenset(),
+             ) -> tuple[bool, list[str], list[str], dict, list[str]] | None:
     """Greedily add points until the roster is in its points window.
 
     Returns (ok, errors, warnings, result, notes) for the best roster reached,
@@ -127,7 +140,7 @@ def autofill(roster: dict, validate: Validator, unit_lookup: dict, enhancements:
 
         trials = []
         for cat, rank, desc, uid, new in _actions(roster, result, unit_lookup, enhancements,
-                                                  staple_rank, avoid, touched):
+                                                  staple_rank, avoid, touched, chapter_ids):
             t_ok, t_errors, t_warnings, t_result = validate(new)
             if any(not e.startswith(UNDER_STRENGTH) for e in t_errors):
                 continue  # illegal, over the limit, or not enough models in the collection

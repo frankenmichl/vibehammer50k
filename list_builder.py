@@ -772,6 +772,7 @@ class ArmyContext:
         guides = load_meta_guides()
         own_meta = faction_id in guides or rules_faction(faction_id) in guides
         chapter_unit_names: list[str] = []
+        chapter_ids: set[str] = set()
         # Units the player starred: the core list they want to play.
         core_ids: list[str] = []
         core_unavailable: list[str] = []
@@ -844,6 +845,7 @@ class ArmyContext:
             if is_chapter_unit:
                 core_str += "CHAPTER UNIT | "
                 chapter_unit_names.append(u["name"])
+                chapter_ids.add(u_id)
             head = (f"- ID: {u_id} | {core_str}{u['name']} | [{u['keywords']}] | {', '.join(pts_parts)} | "
                     f"{stock_str}{gear_constraint}{warlord_str}")
             # Most important first when the prompt must be shortened: the player's
@@ -855,6 +857,7 @@ class ArmyContext:
                 "priority": priority,
             })
         prompt_candidates = fit_candidates(candidate_parts)
+        chapter_ids = frozenset(chapter_ids) if (chapter and not own_meta) else frozenset()
         chapter_note = ""
         if chapter and chapter_unit_names and not own_meta:
             chapter_note = (
@@ -1070,7 +1073,7 @@ async def generate_army_list(
     staples, avoid_ids = ctx.staples, ctx.avoid_ids
 
     def try_autofill(roster, attempt):
-        filled = autofill(roster, validate, unit_lookup, enhancements, staples, avoid_ids)
+        filled = autofill(roster, validate, unit_lookup, enhancements, staples, avoid_ids, ctx.chapter_ids)
         if filled is None:
             return None
         ok, errors, warnings, result, notes = filled

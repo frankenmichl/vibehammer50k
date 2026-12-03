@@ -156,3 +156,24 @@ def test_generate_drops_bad_enhancement_then_tops_up(client, fake_ollama):
     assert data["valid"] is True and len(requests) == 1
     assert any("Sword of Plot Armour" in w for w in data["warnings"])
     assert data["autofill"] and 1920 <= data["total_points"] <= 2000
+
+
+def test_chapter_lists_get_chapter_units_and_new_staples_before_copies():
+    """Real runs: a Blood Angels list with no Blood Angels unit, and autofill adding
+    a second 10-man Terminator Assault Squad to every Space Marine list."""
+    from list_builder import ArmyContext
+
+    def unit(uid, n=1, **extra):
+        return {"unit_id": uid, "models": n, **extra}
+    ctx = ArmyContext("blood-angels", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        unit("librarian-in-phobos-armour", is_warlord=True, attached_to="incursor-squad"), unit("incursor-squad", 10),
+        unit("scout-squad", 10), unit("eradicator-squad-with-melta-rifles", 6),
+        unit("eradicator-squad-with-melta-rifles", 6), unit("terminator-assault-squad", 10),
+        unit("storm-speeder-thunderstrike"), unit("impulsor")]}
+    ok, _, _, result, notes = autofill(roster, ctx.validate, ctx.unit_lookup, ctx.enhancements, ctx.staples,
+                                       ctx.avoid_ids, ctx.chapter_ids)
+    assert ok
+    added = [u["unit_id"] for u in result["units"][len(roster["units"]):]]
+    assert len([a for a in added if a in ctx.chapter_ids]) >= 2
+    assert "terminator-assault-squad" not in added
