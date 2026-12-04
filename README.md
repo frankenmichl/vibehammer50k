@@ -241,6 +241,24 @@ GPU memory; if part of it spills over to the CPU, it gets many times slower.
 ⚙️ Settings lists the models installed in Ollama with their parameter count and
 size; install more on the Ollama machine with `ollama pull <name>`, then ↻.
 
+How models did with the list builder (`make eval`, two runs over eight armies
+each, 2000 points, on a laptop GPU, December 2026):
+
+| Model | Legal lists | Points the model reached itself | Time per list | Share of proven meta units |
+|---|---|---|---|---|
+| **`qwen3.6:35b`** (default) | 16 of 16 | ~1950 | **~1 min** | 55% |
+| `gemma4:26b` | 16 of 16 | ~1950 | **~1.5 min** | 40% |
+| `qwen3-coder:30b` | 15 of 16 | ~2000 | ~4.5 min | **68%** |
+| `qwen3.8:27b` | 16 of 16 | ~1970 | ~5 min | 52% |
+| `gpt-oss:20b` | 0 of 16 | – | – | – |
+
+- **`qwen3.6:35b`** is the best all-rounder: fast, reliable, solid unit choice.
+- **`gemma4:26b`** is as fast and gets the points right most often, but leans
+  less on proven meta units: more its own ideas, fine for casual games.
+- **`qwen3-coder:30b`** builds the most meta-heavy lists, at four times the time.
+- **`gpt-oss:20b`** doesn't work with the app yet: it can't turn its thinking
+  off and spends the whole answer on it, so nothing comes back.
+
 Mixture-of-experts models (only a few billion parameters active per word, e.g.
 `qwen3.6:35b`, `gemma4:26b`) are much faster than dense models of the same size.
 "Thinking" models reason before answering: often better, but several times
