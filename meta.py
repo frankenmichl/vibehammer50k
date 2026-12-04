@@ -20,6 +20,23 @@ def load_meta_guides() -> dict:
         return {**shipped, **read_json(META_PATH, {})}
 
 
+def meta_source(faction_id: str) -> str | None:
+    """Whose briefing applies to this army: its own, its base's (own armies), or
+    Adeptus Astartes' (chapters without one of their own)."""
+    from factions import parent_of, rules_faction
+
+    guides = load_meta_guides()
+    for candidate in (faction_id, rules_faction(faction_id), parent_of(rules_faction(faction_id))):
+        if candidate in guides:
+            return candidate
+    return None
+
+
+def own_briefing(faction_id: str) -> dict:
+    """This army's own briefing only (not an inherited one), or {}."""
+    return dict(load_meta_guides().get(faction_id) or {})
+
+
 def get_faction_meta(faction_id: str) -> dict:
     """A faction's meta briefing; an own army without its own falls back to its
     base, a Space Marine chapter to the Adeptus Astartes one."""

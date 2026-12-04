@@ -342,3 +342,14 @@ def test_model_list_shows_only_what_is_there(page):
     page.wait_for_selector("#llm-hint:has-text('⚠')")
     options = page.locator("#ollama-model option").all_inner_texts()
     assert options == ["qwen3.6:35b (not reachable right now)"], options
+
+
+def test_meta_editor_says_whose_briefing_a_chapter_gets(page):
+    open_tab(page, "tab-builder")
+    page.select_option("#builder-faction", "blood-angels")
+    page.click(".meta-drawer summary")
+    page.wait_for_function("document.getElementById('meta-source').textContent.includes('Blood Angels')")
+    note = page.locator("#meta-source").inner_text()
+    assert "Blood Angels has none of its own yet" in note and "Saving makes one for Blood Angels" in note
+    page.select_option("#builder-faction", "necrons")
+    page.wait_for_function("document.getElementById('meta-source').textContent === ''")   # Necrons have their own
