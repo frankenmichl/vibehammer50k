@@ -13,13 +13,14 @@ LAN_PREFIX ?= 192.168.1.
 BIND ?= $(or $(shell ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $$4); print $$4}' | grep -F -m1 '$(LAN_PREFIX)'),127.0.0.1)
 PORT ?= 8000
 
-.PHONY: help install install-dev install-e2e db run dev test e2e screenshots eval clean distclean image container update backup
+.PHONY: help install install-dev install-e2e db run dev test e2e screenshots eval context clean distclean image container update backup
 
 help:
 	@echo "make install    create .venv and install requirements"
 	@echo "make test       run the test suite (installs pytest on first use)"
 	@echo "make e2e        browser tests with a headless Chromium (installs it into .venv on first use)"
 	@echo "make screenshots  pictures for docs/manual.md from a demo collection"
+	@echo "make context MODEL=…  how much context fits on the GPU (for OLLAMA_NUM_CTX)"
 	@echo "make eval       build lists for several armies with the real model (slow; see eval.py)"
 	@echo "make db         build wh40k.db from the wh40kdc dataset"
 	@echo "make run        start the app on http://$(BIND):$(PORT)"
@@ -67,6 +68,11 @@ $(E2E_STAMP): $(DEV_STAMP) requirements-e2e.txt
 # Browser tests: start the app on a copy of the test data and click through it.
 e2e: $(E2E_STAMP) wh40k.db
 	$(BIN)/python -m pytest e2e $(ARGS)
+
+# How much context fits for a model on this machine's GPU (loads it a few times).
+# E.g. make context MODEL=qwen3.6:35b
+context: $(STAMP)
+	$(BIN)/python context_size.py $(if $(MODEL),--model $(MODEL)) $(ARGS)
 
 # Pictures for docs/manual.md, taken from a demo collection (no rules texts).
 screenshots: $(E2E_STAMP) wh40k.db
