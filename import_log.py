@@ -25,7 +25,11 @@ def log_path() -> Path:
 
 @lru_cache(maxsize=1)
 def app_version() -> str:
-    """The app's git commit, if available (not in a container image)."""
+    """The app's version: set at build time in a container image
+    (VIBEHAMMER_VERSION), else the git commit of a checkout."""
+    import os
+    if os.environ.get("VIBEHAMMER_VERSION"):
+        return os.environ["VIBEHAMMER_VERSION"]
     try:
         out = subprocess.run(["git", "describe", "--tags", "--always", "--dirty"], cwd=Path(__file__).parent,
                              capture_output=True, text=True, timeout=3)

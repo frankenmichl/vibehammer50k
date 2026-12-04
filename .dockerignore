@@ -15,3 +15,12 @@ Dockerfile
 backups
 lists.json
 import-problems.jsonl
+# Development only
+.github
+e2e
+e2e-results
+eval-results
+docs
+requirements-dev.txt
+requirements-e2e.txt
+Makefile

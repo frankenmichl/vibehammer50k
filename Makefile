@@ -29,7 +29,7 @@ help:
 	@echo "make update     update the rules data (wh40kdc) and rebuild wh40k.db"
 	@echo "make backup     write vibehammer-backup-<date>.json (collection, notebooks, meta edits)"
 	@echo "make image      build the container image (docker or podman)"
-	@echo "make container  start the app with compose (see compose.yaml)"
+	@echo "make container  start the published image with compose (see compose.yaml)"
 
 install: $(STAMP)
 
@@ -101,7 +101,7 @@ image:
 	$(ENGINE) build -t vibehammer .
 
 container:
-	$(ENGINE) compose up -d --build
+	$(ENGINE) compose up -d
 
 # New points, detachments and rules: upgrade the data package and rebuild the
 # database. Restart the app afterwards (make dev restarts on its own only for

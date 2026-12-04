@@ -31,35 +31,42 @@ alphabetical within each.
 
 ## Running in a container (Docker or Podman)
 
-The easiest way: anything that runs Docker or Podman can run the app.
+The easiest way: anything that runs Docker or Podman can run the app. Ready-made
+images (amd64 and arm64, e.g. a Raspberry Pi) are published for every release:
 
 ```sh
-git clone https://github.com/frankenmichl/vibehammer50k.git
-cd vibehammer50k
-docker compose up -d        # or: podman compose up -d
+docker run -d --name vibehammer -p 8000:8000 -v vibehammer-data:/data \
+  -e OLLAMA_URL=http://192.168.1.50:11434 \
+  ghcr.io/frankenmichl/vibehammer50k:latest
 ```
 
-Then open `http://<this machine>:8000`. The first start takes a minute to build
-the rules database; your data lives in the `vibehammer-data` volume (collection,
-notebooks, edited meta briefing, rules database) and survives updates:
+(`podman run` works the same.) Then open `http://<this machine>:8000`. The first
+start takes a minute to build the rules database; your data lives in the
+`vibehammer-data` volume (collection, notebooks, lists, game packs, edited meta
+briefing, rules database) and survives updates:
 
 ```sh
-git pull && docker compose up -d --build
+docker pull ghcr.io/frankenmichl/vibehammer50k:latest
+docker rm -f vibehammer        # then the docker run line above again
 ```
 
 The rules database is rebuilt automatically when the rules data changes. The
-image itself contains no rules data.
+image itself contains no rules data. Pin a release instead of `latest` with
+e.g. `:0.2.0`.
 
-Without compose (Podman needs `podman-compose` or `docker-compose` installed for
-`podman compose`; plain `podman run` always works):
+With compose, `compose.yaml` has everything set up (and comments for every
+setting); it uses the published image:
 
 ```sh
-podman build -t vibehammer .            # or: docker build ...
-podman run -d --name vibehammer -p 8000:8000 -v vibehammer-data:/data \
-  -e OLLAMA_URL=http://192.168.1.50:11434 vibehammer
+curl -O https://raw.githubusercontent.com/frankenmichl/vibehammer50k/master/compose.yaml
+docker compose up -d        # or: podman compose up -d / podman-compose up -d
+docker compose pull && docker compose up -d     # to update
 ```
 
-`make image` builds the image with whichever of Docker or Podman is installed.
+To build the image yourself from a checkout: `make image`, or
+`docker build -t vibehammer .` (Podman: `podman build`). Releases are built and
+published by `.github/workflows/container.yml` when a version tag is pushed
+(`git tag v0.2.0 && git push origin v0.2.0`), after the tests pass.
 
 ### Configuration
 

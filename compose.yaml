@@ -2,8 +2,9 @@
 # Then open http://<this machine>:8000
 services:
   vibehammer:
-    build: .
-    image: vibehammer
+    # The published image; to build from a checkout instead, replace this line
+    # with "build: ." (and run "docker compose up -d --build").
+    image: ghcr.io/frankenmichl/vibehammer50k:latest
     container_name: vibehammer         # so "docker exec vibehammer ..." works (backups)
     ports:
       - "8000:8000"
