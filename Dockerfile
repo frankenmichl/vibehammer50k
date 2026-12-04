@@ -11,7 +11,7 @@ ARG VERSION=dev
 LABEL org.opencontainers.image.title="Vibehammer 50.000" \
       org.opencontainers.image.description="Self-hosted Warhammer 40,000 collection tracker and bring-your-own-AI list builder" \
       org.opencontainers.image.source="https://github.com/frankenmichl/vibehammer50k" \
-      org.opencontainers.image.licenses="AGPL-3.0" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.version="${VERSION}"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

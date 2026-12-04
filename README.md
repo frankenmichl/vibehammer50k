@@ -327,3 +327,17 @@ make eval ARGS="--armies blood-angels space-wolves --points 1000"
 - With a local model, big armies (Space Marines) leave less room in the
   prompt: units that aren't core, meta or in your collection are described
   without their profiles. A bigger `OLLAMA_NUM_CTX` lets more of them in.
+
+## License
+
+Vibehammer 50.000 is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your option)
+any later version (`AGPL-3.0-or-later`, see [LICENSE](LICENSE)). It is
+distributed in the hope that it will be useful, but without any warranty.
+
+It is an unofficial fan project, not affiliated with or endorsed by Games
+Workshop. Warhammer 40,000, The Horus Heresy and all related names are
+trademarks of Games Workshop Limited. The app ships no rules texts: rules data
+comes from the `wh40kdc` package at install time, and game packs for other
+games are made by players.
