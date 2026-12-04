@@ -31,7 +31,7 @@ from list_builder import ArmyContext, explain_army_list, generate_army_list
 from gw_export import gw_export
 from list_import import _languages as gw_language_packs
 from wargear import wargear_bounds, wargear_options
-from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
+from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models, ollama_model_details
 import meta as meta_module
 from meta import get_faction_meta, load_meta_guides, save_faction_meta
 from list_import import describe_list, from_newrecruit, import_list
@@ -803,8 +803,12 @@ def api_config():
 
 
 @app.get("/api/llm/models")
-async def api_llm_models(provider: str = "ollama", url: str = DEFAULT_OLLAMA_URL):
+async def api_llm_models(provider: str = "ollama", url: str = DEFAULT_OLLAMA_URL, details: bool = False):
+    """The models the chosen AI offers. details=1 (Ollama): with parameters and
+    size, to help choose; otherwise just the names."""
     try:
+        if details and provider == "ollama":
+            return await ollama_model_details(llm_url(provider, url))
         return await list_models(provider, llm_url(provider, url))
     except LLMError as e:
         fallback = CLAUDE_SUGGESTED_MODELS if provider == "anthropic" else []

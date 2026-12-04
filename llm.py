@@ -105,10 +105,27 @@ class OllamaChat:
 
 
 async def ollama_models(url: str) -> list[str]:
-    async with httpx.AsyncClient(timeout=5.0) as client:
-        res = await client.get(f"{url.rstrip('/')}/api/tags")
-        res.raise_for_status()
-        return [m["name"] for m in res.json().get("models", [])]
+    return [m["name"] for m in await ollama_model_details(url)]
+
+
+async def ollama_model_details(url: str) -> list[dict]:
+    """The models installed in Ollama with what helps to choose: parameters,
+    download size, quantization ({"name": "gemma4:26b", "params": "25.2B",
+    "size_gb": 17.2, "quantization": "Q4_K_M"}). Raises LLMError with a
+    readable reason when Ollama can't be reached."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            res = await client.get(f"{url.rstrip('/')}/api/tags")
+            res.raise_for_status()
+    except httpx.HTTPError as e:
+        raise LLMError(describe_error(e)) from e
+    out = []
+    for m in res.json().get("models", []):
+        details = m.get("details") or {}
+        out.append({"name": m["name"], "params": details.get("parameter_size") or "",
+                    "size_gb": round(m["size"] / 1e9, 1) if isinstance(m.get("size"), (int, float)) else None,
+                    "quantization": details.get("quantization_level") or ""})
+    return sorted(out, key=lambda m: m["name"])
 
 
 # --- Claude (Anthropic API) -----------------------------------------------------
