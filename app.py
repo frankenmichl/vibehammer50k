@@ -22,6 +22,7 @@ from database import (DatabaseMissingError, fetch_all_faction_ids, fetch_datashe
                       fetch_units_for_faction)
 import game_packs
 from inventory import (add_custom_faction, army_game, delete_custom_faction, delete_game, delete_pack_unit,
+                       get_model_contexts,
                        get_faction_model_counts, get_game, get_games, get_notebook, get_settings, load_inventory,
                        move_collection, save_game, save_notebook, save_pack_unit, save_settings, unit_builds,
                        update_unit_inventory)
@@ -808,7 +809,8 @@ async def api_llm_models(provider: str = "ollama", url: str = DEFAULT_OLLAMA_URL
     size, to help choose; otherwise just the names."""
     try:
         if details and provider == "ollama":
-            return await ollama_model_details(llm_url(provider, url))
+            measured = get_model_contexts()
+            return [{**m, "context": measured.get(m["name"])} for m in await ollama_model_details(llm_url(provider, url))]
         return await list_models(provider, llm_url(provider, url))
     except LLMError as e:
         fallback = CLAUDE_SUGGESTED_MODELS if provider == "anthropic" else []

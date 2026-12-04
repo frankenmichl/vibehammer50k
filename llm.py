@@ -50,10 +50,30 @@ def extract_json(text: str) -> str:
 
 # --- Ollama -------------------------------------------------------------------
 
+# Claude's context window is far larger than any list's prompt; the budget only
+# needs a figure that keeps the whole army in.
+CLAUDE_CONTEXT = 131072
+
+
+def context_window(provider: str, model: str) -> int:
+    """Tokens of context the model works with: for Ollama what `make context`
+    measured for this model on this machine, else OLLAMA_NUM_CTX."""
+    if provider == "anthropic":
+        return CLAUDE_CONTEXT
+    if provider == "ollama":
+        from inventory import get_model_contexts
+        try:
+            return get_model_contexts().get(model) or OLLAMA_NUM_CTX
+        except Exception:      # no readable settings: the configured default
+            return OLLAMA_NUM_CTX
+    return OLLAMA_NUM_CTX
+
+
 class OllamaChat:
     def __init__(self, url: str, model: str, think: bool):
         self.url = f"{url.rstrip('/')}/api/chat"
         self.model, self.think = model, think
+        self.num_ctx = context_window("ollama", model)
         self.client = httpx.AsyncClient(timeout=LLM_TIMEOUT)
 
     async def __aenter__(self):
@@ -71,7 +91,7 @@ class OllamaChat:
             "think": self.think,
             # num_predict stops a runaway answer (seen: 41k characters looping over
             # units) after a few minutes; a full list needs well under 2k tokens.
-            "options": {"temperature": 0.3, "num_ctx": OLLAMA_NUM_CTX, "num_predict": 4096},
+            "options": {"temperature": 0.3, "num_ctx": self.num_ctx, "num_predict": 4096},
             "stream": True,
         }
         parts: list[str] = []

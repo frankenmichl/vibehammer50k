@@ -347,7 +347,8 @@ async function loadModels() {
     return;
   }
   models.forEach(m => {
-    const facts = [m.params, m.size_gb ? `${m.size_gb} GB` : ""].filter(Boolean).join(" · ");
+    const facts = [m.params, m.size_gb ? `${m.size_gb} GB` : "",
+                   m.context ? `${Math.round(m.context / 1024)}k context (measured)` : ""].filter(Boolean).join(" · ");
     sel.appendChild(new Option(facts ? `${m.name} · ${facts}` : m.name, m.name));
   });
   const names = models.map(m => m.name);

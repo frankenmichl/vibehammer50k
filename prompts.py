@@ -265,7 +265,12 @@ STRICT RULES:
 # included; a 2000-point Space Marine prompt measured 21,400 tokens and the
 # model built lists of 800-1600 points. About 2.66 characters per token; the
 # rest of the prompt (rules, detachments, briefing) takes about 12,000 characters.
-CANDIDATE_BUDGET_CHARS = max(20000, int((OLLAMA_NUM_CTX - 8600) * 2.66) - 12000)
+def candidate_budget(context_tokens: int) -> int:
+    """Characters of candidate lines that fit a context of this many tokens."""
+    return max(20000, int((context_tokens - 8600) * 2.66) - 12000)
+
+
+CANDIDATE_BUDGET_CHARS = candidate_budget(OLLAMA_NUM_CTX)
 
 
 # Free text from the player goes into the prompt; keep it from eating the

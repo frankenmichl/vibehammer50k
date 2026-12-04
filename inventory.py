@@ -154,6 +154,18 @@ def save_settings(changes: dict) -> dict:
         return {"other_games": False, **inv["settings"]}
 
 
+def get_model_contexts() -> dict[str, int]:
+    """Context windows measured for local models (make context), by model name."""
+    return dict(load_inventory().get("settings", {}).get("model_context") or {})
+
+
+def save_model_context(model: str, num_ctx: int) -> None:
+    with json_lock:
+        inv = load_inventory()
+        inv.setdefault("settings", {}).setdefault("model_context", {})[model] = int(num_ctx)
+        save_inventory(inv)
+
+
 def get_games() -> dict[str, dict]:
     return load_inventory().get("games", {})
 

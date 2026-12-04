@@ -252,7 +252,8 @@ how many units are proven meta picks.
 
 The prompt holds the rules, your army's datasheets, the meta briefing and the
 model's answer. With a local model all of it has to fit into the model's
-**context window**, set by `OLLAMA_NUM_CTX` (default 24,576 tokens). If it doesn't
+**context window**: measured per model (below), else `OLLAMA_NUM_CTX` (default
+24,576 tokens). If it doesn't
 fit, Ollama quietly drops the start of the prompt, rules included; so the app
 shortens the prompt to the window instead: for big armies (Space Marines, with
 70+ datasheets), units that aren't your core, meta picks or in your collection
@@ -272,19 +273,18 @@ docker exec vibehammer python context_size.py --model qwen3.6:35b   # or podman 
 It prints the estimate, then fills the context for real at growing sizes and
 compares how fast the model reads it with a short prompt: reading slows down
 with length anyway (to about half at 60k tokens), but if the model no longer
-fits on the GPU it collapses to a fraction. It ends with a line like
-`Largest context that still fits: 65536 tokens -> OLLAMA_NUM_CTX=65536`. This
-takes several minutes and keeps the GPU busy, so don't run it while someone
-else uses that Ollama.
+fits on the GPU it collapses to a fraction. It ends with the largest
+context that still fits and **stores it for that model**: from then on the app
+uses it whenever that model builds a list (no restart; ⚙️ Settings shows it next
+to the model, e.g. *64k context (measured)*; `--no-save` only prints it). Models
+nobody measured use `OLLAMA_NUM_CTX`. Measuring takes several minutes and keeps
+the GPU busy, so don't run it while someone else uses that Ollama.
 
 Bigger isn't free: a long prompt takes time to read (on a laptop GPU, about
 four minutes for 60k tokens). The app only sends what the army needs, so a
 bigger window mostly adds the full profiles of big armies, some seconds per
-attempt. Then set the value where the
-app is configured (`-e`, `compose.yaml`, the Quadlet or systemd file) and restart
-the app. The setting applies to every model, so measure the one you use; check
-afterwards with `make eval` that lists didn't get worse (very long prompts can
-confuse some models).
+attempt. Check afterwards with `make eval` that lists didn't get worse (very long
+prompts can confuse some models).
 
 On the Ollama machine, `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
 roughly halve the memory per token of context, with hardly any loss in quality.

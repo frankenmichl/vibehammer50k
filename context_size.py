@@ -72,6 +72,8 @@ def main(argv=None) -> int:
     p.add_argument("--url", default=DEFAULT_OLLAMA_URL)
     p.add_argument("--sizes", nargs="*", type=int, default=DEFAULT_SIZES, help="context sizes to try, in tokens")
     p.add_argument("--estimate-only", action="store_true", help="don't load the model, only estimate")
+    p.add_argument("--no-save", action="store_true",
+                   help="only print the result (by default the app stores it and uses it for this model)")
     args = p.parse_args(argv)
     url = args.url.rstrip("/")
     with httpx.Client(timeout=600) as client:
@@ -105,8 +107,12 @@ def main(argv=None) -> int:
             fits = num_ctx
             print(f"  a prompt this long takes about {r['seconds']} s just to read")
         if fits:
-            print(f"\nLargest context that still fits: {fits} tokens -> OLLAMA_NUM_CTX={fits}\n"
+            print(f"\nLargest context that still fits: {fits} tokens.\n"
                   "Long prompts take time to read, so a bigger window only pays where the prompt needs it.")
+            if not args.no_save:
+                from inventory import save_model_context
+                save_model_context(args.model, fits)
+                print(f"Stored: the app now uses {fits} tokens of context for {args.model} (no restart needed).")
         else:
             print("\nEven the smallest size made reading collapse: try a smaller model.")
     return 0

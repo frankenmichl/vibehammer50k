@@ -168,8 +168,9 @@ def test_installed_ollama_models_come_with_details(client, monkeypatch):
                         lambda *a, **k: real(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=tags)), **k))
     data = client.get("/api/llm/models", params={"provider": "ollama", "url": "http://ollama.test:11434",
                                                  "details": "1"}).json()
-    assert data == [{"name": "gemma4:26b", "params": "25.2B", "size_gb": 17.2, "quantization": ""},
-                    {"name": "qwen3.6:35b", "params": "35.5B", "size_gb": 22.6, "quantization": "Q4_K_M"}]
+    assert data == [{"name": "gemma4:26b", "params": "25.2B", "size_gb": 17.2, "quantization": "", "context": None},
+                    {"name": "qwen3.6:35b", "params": "35.5B", "size_gb": 22.6, "quantization": "Q4_K_M",
+                     "context": None}]
     plain = client.get("/api/llm/models", params={"provider": "ollama", "url": "http://ollama.test:11434"}).json()
     assert plain == ["gemma4:26b", "qwen3.6:35b"]          # without details: names, as before
 
