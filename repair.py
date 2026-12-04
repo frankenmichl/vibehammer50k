@@ -83,6 +83,19 @@ def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict
             name = unit_lookup.get(unit_id, {}).get("name", unit_id)
             yield f"Left out {len(extra)} extra {name} (at most {limit})", edited
 
+    # Units that can't lead anyone but claim an attachment (the model writing
+    # "attached_to" for a Drop Pod's passengers): all of them at once, since the
+    # rules check reports two Drop Pods as one problem and detaching one alone
+    # wouldn't make it go away.
+    not_leaders = [i for i, u in enumerate(units) if isinstance(u, dict) and u.get("attached_to")
+                   and u.get("unit_id") not in leader_map]
+    if len(not_leaders) > 1 and "attach" in problem_text:     # one alone: the per-unit edit below
+        edited = copy.deepcopy(roster)
+        for i in not_leaders:
+            edited["units"][i]["attached_to"] = None
+        names = sorted({unit_lookup.get(units[i]["unit_id"], {}).get("name", units[i]["unit_id"]) for i in not_leaders})
+        yield f"{', '.join(names)} no longer attached to other units (only leaders can be)", edited
+
     for i, u in enumerate(units):
         if not isinstance(u, dict) or u.get("unit_id") not in unit_lookup:
             continue

@@ -87,3 +87,15 @@ def test_a_result_turns_back_into_its_roster():
     assert [(u["unit_id"], u["models"], u.get("attached_to")) for u in again["units"]] == \
         [(u["unit_id"], u["models"], u.get("attached_to")) for u in result["units"]]
     assert again["total_points"] == result["total_points"]
+
+
+def test_repair_detaches_every_transport_that_claims_to_lead():
+    """Real run: two Drop Pods 'attached' to Terminators were reported as one
+    problem, so detaching one at a time never helped and the list failed."""
+    ctx = ArmyContext("space-wolves", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        U("logan-grimnar", is_warlord=True), U("terminator-assault-squad", 10), U("terminator-assault-squad", 5),
+        U("drop-pod", attached_to="terminator-assault-squad"), U("drop-pod", attached_to="terminator-assault-squad")]}
+    fixed, notes = fix_roster(roster, ctx.validate, ctx.unit_lookup, ctx.leader_map, max_over=200)
+    assert notes == ["Drop Pod no longer attached to other units (only leaders can be)"]
+    assert not any(u.get("attached_to") for u in fixed["units"] if u["unit_id"] == "drop-pod")
