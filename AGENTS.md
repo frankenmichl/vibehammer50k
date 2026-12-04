@@ -4,8 +4,13 @@ Vibehammer 50.000 is a free, self-hosted Warhammer 40,000 collection tracker and
 "bring your own AI" army list builder. Read `README.md` for what it does and how
 it runs; this file holds the rules for working on it.
 
-## Commits
+## Branches, pull requests and commits
 
+- **No direct commits or pushes to `master`.** Work on a branch per topic
+  (`models-and-context`, `fix-wargear-save`), push it, and open a pull request
+  into `master`; it is merged when the tests in it pass and it has been
+  looked at. Releases are tagged on `master` (see README, Installation).
+- One topic per pull request. Link the issue it closes ("Closes #3").
 - Plain commit messages: a short subject, then a body explaining *why*.
 - **No AI attribution in commits or pull requests:** no `Co-Authored-By:` line
   for an AI, no session links (`Claude-Session: ...`), no "Generated with" footer.
