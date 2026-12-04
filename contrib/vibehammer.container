@@ -1,0 +1,37 @@
+# Podman Quadlet: Vibehammer as a systemd service that starts with the machine
+# and updates itself with `podman auto-update`.
+#
+# As your own user (rootless):
+#   mkdir -p ~/.config/containers/systemd
+#   cp vibehammer.container ~/.config/containers/systemd/
+#   systemctl --user daemon-reload
+#   systemctl --user start vibehammer
+#   loginctl enable-linger $USER      # keep it running when you're logged out
+# System-wide (as root): copy to /etc/containers/systemd/ and drop the --user.
+
+[Unit]
+Description=Vibehammer 50.000
+After=network-online.target
+
+[Container]
+Image=ghcr.io/frankenmichl/vibehammer50k:latest
+ContainerName=vibehammer
+PublishPort=8000:8000
+# Your collection, lists, notebooks, game packs and the rules database
+Volume=vibehammer-data:/data
+# Ollama on another machine (or host.containers.internal for this one)
+Environment=OLLAMA_URL=http://192.168.1.50:11434
+# Environment=OLLAMA_MODEL=qwen3.6:35b
+# Environment=ANTHROPIC_API_KEY=sk-ant-...
+# Only use the servers configured here (recommended when others can reach it)
+# Environment=VIBEHAMMER_LOCK_LLM_URLS=1
+# `podman auto-update` pulls a newer :latest and restarts the service
+AutoUpdate=registry
+
+[Service]
+Restart=always
+# The first start builds the rules database
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

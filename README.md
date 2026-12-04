@@ -29,10 +29,47 @@ Lists, the unit picker and the inventory all use the app's order: characters,
 battleline, dedicated transports, fortifications, other datasheets,
 alphabetical within each.
 
-## Running in a container (Docker or Podman)
+## Installation
 
-The easiest way: anything that runs Docker or Podman can run the app. Ready-made
-images (amd64 and arm64, e.g. a Raspberry Pi) are published for every release:
+Three ways, all ending at `http://<this machine>:8000`. Ready-made container
+images are published for every release, for amd64 and aarch64 (64-bit ARM such
+as a Raspberry Pi); the first start takes a minute to build the rules database.
+The image itself contains no rules data.
+
+Your data (collection, notebooks, lists, game packs, edited meta briefing, rules
+database) lives in a volume or folder of its own and survives updates.
+
+### With Podman
+
+```sh
+podman run -d --name vibehammer -p 8000:8000 -v vibehammer-data:/data \
+  -e OLLAMA_URL=http://192.168.1.50:11434 \
+  ghcr.io/frankenmichl/vibehammer50k:latest
+```
+
+Runs rootless as your own user. To start it with the machine and keep it up to
+date, run it as a systemd service with **Quadlet** (Podman 4.4 or newer):
+[`contrib/vibehammer.container`](contrib/vibehammer.container) is ready to use.
+
+```sh
+mkdir -p ~/.config/containers/systemd
+curl -o ~/.config/containers/systemd/vibehammer.container \
+  https://raw.githubusercontent.com/frankenmichl/vibehammer50k/master/contrib/vibehammer.container
+# edit OLLAMA_URL (and the other settings) in that file, then:
+systemctl --user daemon-reload
+systemctl --user start vibehammer
+loginctl enable-linger $USER          # keep it running when you're logged out
+```
+
+Updates: `podman auto-update` pulls a newer image and restarts the service
+(the file sets `AutoUpdate=registry`); `systemctl --user enable --now
+podman-auto-update.timer` does that daily. For a system-wide service, put the
+file into `/etc/containers/systemd/` and use `systemctl` without `--user`.
+
+`podman compose` with the `compose.yaml` below works too (it needs
+`podman-compose` or `docker-compose` installed).
+
+### With Docker
 
 ```sh
 docker run -d --name vibehammer -p 8000:8000 -v vibehammer-data:/data \
@@ -40,44 +77,68 @@ docker run -d --name vibehammer -p 8000:8000 -v vibehammer-data:/data \
   ghcr.io/frankenmichl/vibehammer50k:latest
 ```
 
-(`podman run` works the same.) Then open `http://<this machine>:8000`. The first
-start takes a minute to build the rules database; your data lives in the
-`vibehammer-data` volume (collection, notebooks, lists, game packs, edited meta
-briefing, rules database) and survives updates:
-
-```sh
-docker pull ghcr.io/frankenmichl/vibehammer50k:latest
-docker rm -f vibehammer        # then the docker run line above again
-```
-
-The rules database is rebuilt automatically when the rules data changes. The
-image itself contains no rules data. Pin a release instead of `latest` with
-e.g. `:0.2.0`.
-
-**On a Raspberry Pi** (or another ARM machine) the same command works: the
-image exists for aarch64 too, and Docker or Podman pick it on their own. It
-needs a 64-bit OS (the default Raspberry Pi OS on a Pi 4 or 5; also available
-for the Pi 3). The app itself is light, but a Pi can't run a local AI model for
-the list builder: point `OLLAMA_URL` at Ollama on a machine with a strong
-graphics card, or use Claude or another API.
-
-With compose, `compose.yaml` has everything set up (and comments for every
-setting); it uses the published image:
+Or with compose: [`compose.yaml`](compose.yaml) has everything set up, with a
+comment for every setting.
 
 ```sh
 curl -O https://raw.githubusercontent.com/frankenmichl/vibehammer50k/master/compose.yaml
-docker compose up -d        # or: podman compose up -d / podman-compose up -d
-docker compose pull && docker compose up -d     # to update
+docker compose up -d
 ```
 
-To build the image yourself from a checkout: `make image`, or
-`docker build -t vibehammer .` (Podman: `podman build`). Releases are built and
-published by `.github/workflows/container.yml` when a version tag is pushed
+Updates: `docker compose pull && docker compose up -d` (without compose:
+`docker pull` the image, `docker rm -f vibehammer`, and the `docker run` line
+again).
+
+### Manually, without containers
+
+Needs Python 3.11 or newer, `git` and `make`.
+
+```sh
+git clone https://github.com/frankenmichl/vibehammer50k.git
+cd vibehammer50k
+make run        # installs into .venv, builds the rules database, starts on port 8000
+```
+
+`make run` listens on this machine's address in `192.168.1.0/24` (else
+localhost); `make run BIND=0.0.0.0 PORT=8080` picks another. Your data goes into
+the checkout itself unless `VIBEHAMMER_DATA` points elsewhere.
+
+To start it with the machine, [`contrib/vibehammer.service`](contrib/vibehammer.service)
+is a systemd user service for a checkout in `~/vibehammer50k`:
+
+```sh
+make install db                                  # once, in the checkout
+mkdir -p ~/.config/systemd/user
+cp contrib/vibehammer.service ~/.config/systemd/user/
+# set OLLAMA_URL (and adjust the paths if the checkout is elsewhere), then:
+systemctl --user daemon-reload
+systemctl --user enable --now vibehammer
+loginctl enable-linger $USER
+```
+
+Updates: `git pull && make update`, then `systemctl --user restart vibehammer`
+(or restart `make run`).
+
+### On a Raspberry Pi
+
+The container commands above work as they are: Docker and Podman pick the
+aarch64 image on their own. It needs a 64-bit OS (the default Raspberry Pi OS on
+a Pi 4 or 5; also available for the Pi 3). The app itself is light, but a Pi
+can't run a local AI model for the list builder: point `OLLAMA_URL` at Ollama on
+a machine with a strong graphics card, or use Claude or another API.
+
+### Building the image yourself
+
+`make image` (or `docker build -t vibehammer .` / `podman build -t vibehammer .`)
+builds it from a checkout. Releases are built and published by
+`.github/workflows/container.yml` when a version tag is pushed
 (`git tag v0.2.0 && git push origin v0.2.0`), after the tests pass.
 
 ### Configuration
 
-Set these in `compose.yaml` (or with `-e`):
+Set these with `-e` (`docker run`/`podman run`), in `compose.yaml`, as
+`Environment=` lines in the Quadlet or systemd file, or in your shell for
+`make run`:
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -130,9 +191,11 @@ contain API keys: those only live in the server's environment.
 New points and rules arrive as new versions of the `wh40kdc` data package; ⚙️ Settings
 → *Check for updates* tells you when one is out. Your data is never touched.
 
-- Container: `git pull && docker compose build --pull --no-cache && docker compose up -d`
-  (the rules database is rebuilt on start)
-- From source: `git pull && make update`, then restart the app
+- Container: pull the new image (see [Installation](#installation): `podman
+  auto-update`, `docker compose pull && docker compose up -d`…). An image holds
+  the rules data that was current when it was built; the database is rebuilt
+  from it on start. New points between releases arrive with the next image.
+- Manually: `git pull && make update`, then restart the app.
 
 ## Lists from other apps and languages
 
@@ -154,20 +217,6 @@ attached units (Leader, Support, then the unit they join), characters,
 battleline and the rest, each unit with its models and wargear. Ticks are
 remembered per list, so switching between the apps on an iPad loses nothing.
 A test checks the layout line by line against a real export from the app.
-
-## Running from source
-
-Needs Python 3.11+, `make`, and one LLM backend for the list builder.
-
-```sh
-make install   # creates .venv and installs requirements.txt
-make db        # builds wh40k.db from the wh40kdc dataset
-make run       # http://127.0.0.1:8000
-```
-
-`make run` installs and builds the database on its own if needed. Rebuild the
-database after upgrading `wh40kdc` with `make distclean db` (`distclean`
-also removes `.venv`; `rm wh40k.db && make db` only rebuilds the data).
 
 ## LLM providers
 

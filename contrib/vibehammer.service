@@ -1,0 +1,24 @@
+# systemd user service for Vibehammer installed from source (without containers).
+#
+#   mkdir -p ~/.config/systemd/user
+#   cp contrib/vibehammer.service ~/.config/systemd/user/
+#   # adjust WorkingDirectory below if the checkout isn't ~/vibehammer50k
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now vibehammer
+#   loginctl enable-linger $USER      # keep it running when you're logged out
+
+[Unit]
+Description=Vibehammer 50.000
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/vibehammer50k
+# Listen on all addresses; use 127.0.0.1 behind a reverse proxy
+ExecStart=%h/vibehammer50k/.venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000
+# Where your data lives (default: the checkout itself)
+# Environment=VIBEHAMMER_DATA=%h/.local/share/vibehammer
+Environment=OLLAMA_URL=http://127.0.0.1:11434
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
