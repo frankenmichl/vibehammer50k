@@ -70,6 +70,10 @@ it runs; this file holds the rules for working on it.
   changes with `make eval`, twice: single runs vary by ±100 points.
 - Positive hobby language: unbuilt and unpainted models are the **"Pile of
   Opportunity"**, never the "Pile of Shame".
+- The frontend is plain JavaScript in `static/js/`, files loaded in order by
+  `index.html` into one global scope. Top-level code may only use what the same
+  or an earlier file defines (wrap later ones: `() => f()`), and names must be
+  unique across all files; `tests/test_frontend_names.py` checks both.
 - Works on an iPad: touch targets of at least 44 px on touch screens, no
   hover-only features, both orientations.
 - Factions use display names in the UI and in prompts, not ids.

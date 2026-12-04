@@ -8,7 +8,7 @@ GENERATE = {"faction_id": "necrons", "opponent_faction": "orks", "inventory_mode
 
 def test_index_and_static(client):
     assert client.get("/").status_code == 200
-    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/js/main.js").status_code == 200
 
 
 def test_factions_sorted_by_owned_models(client):

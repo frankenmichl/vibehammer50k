@@ -376,7 +376,7 @@ make eval ARGS="--armies blood-angels space-wolves --points 1000"
 | `gw_languages.json` | Labels of the GW app's export in other languages (German so far) |
 | `import_log.py` | Logs terms the import didn't understand, for reporting |
 | `meta_guides.json` | Per-faction meta notes fed to the LLM (shipped defaults) |
-| `static/` | Frontend |
+| `static/` | Frontend: `index.html`, `styles.css`, the scripts in `static/js/` (loaded in order) |
 
 ## Known limitations
 
