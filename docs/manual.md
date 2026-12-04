@@ -223,6 +223,14 @@ strong starting list, not the last word: adjust it in the editor.
 The **Meta briefing** at the bottom is what the AI is told about proven
 detachments and units for your army. You can edit it.
 
+Space Marine chapters (Blood Angels, Space Wolves…) don't have tournament
+statistics of their own yet, so they get the general Space Marine briefing, and
+the editor says so. The AI is then asked to include some units of your chapter.
+Saving the briefing makes one for your chapter; once it names the chapter's own
+units (e.g. *Sanguinary Guard with a Sanguinary Priest* in the synergies), the AI
+relies on it instead. A good chapter briefing is worth sharing: ⚙️ Settings →
+📊 Meta briefing → ⬇ Export.
+
 ## Entering a list in the GW app
 
 The official Warhammer 40,000 app can't import lists, so **📱 For the GW app**

@@ -21,6 +21,8 @@ share a list.
 briefing** (⚙️ Settings → 📊 Meta briefing → ⬇ Export): attach the file to an
 issue or share it wherever your group meets. Packs hold names, sections, squad
 sizes, points and statistics, never rules texts; please keep it that way.
+Briefings for Space Marine chapters are especially welcome: the app has
+statistics only for Space Marines in general so far (#4).
 
 **Try the AI list builder with your model** and tell us how it went: `make eval`
 (see below) writes a table you can paste into an issue.

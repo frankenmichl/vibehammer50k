@@ -337,6 +337,11 @@ async function loadMetaForBuilderFaction(factionId) {
   if (!factionId) return;
   const res = await fetch("/api/meta/" + encodeURIComponent(factionId));
   const meta = await res.json();
+  const army = (allFactions.find(f => f.id === factionId) || {}).name || factionId;
+  document.getElementById("meta-source").textContent = meta.inherited
+    ? `The general ${meta.source_name} briefing: ${army} has none of its own yet. Saving makes one for ${army}; `
+      + `naming its own units there (e.g. in the synergies) makes the AI rely on it instead of asking for ${army} units.`
+    : (meta.source_faction ? "" : `No briefing for ${army} yet: what you save here is all the AI gets.`);
   document.getElementById("meta-detachments").value = (meta.preferred_detachments || []).join("\n");
   document.getElementById("meta-combos").value = (meta.core_combos || []).join("\n");
   document.getElementById("meta-avoid").value = (meta.avoid_units || []).join("\n");

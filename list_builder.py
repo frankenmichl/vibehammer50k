@@ -185,6 +185,12 @@ class ArmyContext:
             })
         # The model's context decides how much of the army fits in full
         prompt_candidates = fit_candidates(candidate_parts, candidate_budget(context_tokens or OLLAMA_NUM_CTX))
+        # A chapter's own briefing counts only if it is about the chapter: one that
+        # names none of its units (e.g. the general one saved under its name) keeps
+        # the hint, so editing the briefing doesn't make lists less Blood Angels.
+        if chapter and own_meta:
+            briefing = json.dumps(guides.get(faction_id) or guides.get(rules_faction(faction_id)) or {}).lower()
+            own_meta = any(n.lower() in briefing for n in chapter_unit_names)
         chapter_ids = frozenset(chapter_ids) if (chapter and not own_meta) else frozenset()
         chapter_note = ""
         if chapter and chapter_unit_names and not own_meta:

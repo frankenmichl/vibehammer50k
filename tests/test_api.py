@@ -40,7 +40,9 @@ def test_inventory_rejects_negative_counts(client):
 def test_meta_round_trip(client):
     body = {"preferred_detachments": ["Awakened Dynasty (3 DP)"], "core_combos": [], "avoid_units": []}
     assert client.post("/api/meta/necrons", json=body).status_code == 200
-    assert client.get("/api/meta/necrons").json() == body
+    got = client.get("/api/meta/necrons").json()
+    assert {k: got[k] for k in body} == body
+    assert got["source_faction"] == "necrons" and got["inherited"] is False
 
 
 def test_missing_database_returns_503(client, monkeypatch, tmp_path):

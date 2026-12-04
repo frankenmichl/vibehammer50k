@@ -508,12 +508,18 @@ def api_update_inventory(req: UpdateInventoryRequest):
 
 @app.get("/api/meta/{faction_id}")
 def api_get_meta(faction_id: str):
-    return get_faction_meta(faction_id)
+    """The briefing that applies, and whose it is: a chapter without one of its
+    own gets the general Space Marine briefing, and the editor says so."""
+    source = meta_module.meta_source(faction_id)
+    return {**get_faction_meta(faction_id), "source_faction": source,
+            "source_name": name_of(source) if source else None, "inherited": bool(source) and source != faction_id}
 
 
 @app.post("/api/meta/{faction_id}")
 def api_save_meta(faction_id: str, req: MetaUpdateRequest):
-    save_faction_meta(faction_id, req.model_dump())
+    """Saves the text lines into this army's own briefing, keeping the
+    statistics (shares, win rates, staples) a meta pack brought."""
+    save_faction_meta(faction_id, {**meta_module.own_briefing(faction_id), **req.model_dump()})
     return {"status": "ok"}
 
 
