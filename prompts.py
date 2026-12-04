@@ -38,7 +38,30 @@ def point_suggestions(result: dict, unit_lookup: dict, staples: list[str], gap: 
     return out[:max_items]
 
 
-def retry_feedback(errors: list[str], result: dict, unit_lookup: dict, staples: list[str] | None = None) -> str:
+def miscounts(answer: dict | None, result: dict) -> list[str]:
+    """Where the model's own points ("points" per unit, "total_points") differ
+    from the real ones, so it sees why it stopped short."""
+    if not isinstance(answer, dict):
+        return []
+    claimed = {}
+    for entry in answer.get("units") or []:
+        if isinstance(entry, dict) and isinstance(entry.get("points"), (int, float)):
+            claimed.setdefault((str(entry.get("unit_id")), entry.get("models")), []).append(int(entry["points"]))
+    lines = []
+    for u in result.get("units") or []:
+        said = claimed.get((u["unit_id"], u["models"])) or []
+        if said:
+            value = said.pop(0)
+            if value != u["points"]:
+                lines.append(f"- {u['models']}x {u['unit_id']}: you counted {value}, it costs {u['points']}")
+    total = answer.get("total_points")
+    if isinstance(total, (int, float)) and int(total) != result.get("total_points"):
+        lines.append(f"- total: you counted {int(total)}, the real total is {result.get('total_points')}")
+    return lines
+
+
+def retry_feedback(errors: list[str], result: dict, unit_lookup: dict, staples: list[str] | None = None,
+                   answer: dict | None = None) -> str:
     """Tell the model what is wrong *and* where it stands, so it can fix the
     list instead of resubmitting it (it otherwise tends to repeat itself)."""
     lines = ["Your roster has validation issues:"]
@@ -60,6 +83,10 @@ def retry_feedback(errors: list[str], result: dict, unit_lookup: dict, staples: 
             tag_str = f" [{', '.join(tags)}]" if tags else ""
             lines.append(f"- {u['models']}x {u['unit_id']} = {u['points']} pts{tag_str}")
 
+        wrong = miscounts(answer, result)
+        if wrong:
+            lines.append("\nYOUR COUNT was off (use the points from the candidate lines, for the squad size):")
+            lines += wrong[:8]
         if total < target_min:
             lines.append(
                 f"\nPOINTS: add {target_min - total} to {limit - total} pts of units or enhancements "
@@ -174,7 +201,7 @@ a. Start from the player's core (if any), then the proven meta units.
 b. Check the list covers every job: anti-tank, anti-infantry, objective holders, action/scoring units, screening; fill gaps first.
 c. Every Leader leads a unit it can lead. Avoid a second copy of a support unit unless the list needs that job twice.
 d. Spend the remaining points on upgrades (bigger squads, enhancements) before cheap filler.
-e. Count as you go: give every unit its "points" (from its candidate line, for the size you chose) and keep a running total. A {points_limit}-point list usually has {points_limit // 200}-{points_limit // 130} units. Only stop adding when "total_points" is between {int(points_limit * 0.96)} and {points_limit}.
+e. Count as you go: give every unit its "points" (from its candidate line, for the size you chose) and its "running_total": the previous unit's running_total plus this unit's points. A {points_limit}-point list usually has {points_limit // 200}-{points_limit // 130} units. Keep adding units until the running_total is between {int(points_limit * 0.96)} and {points_limit}; "total_points" is the last running_total.
 
 STRICT RULES:
 1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts. Usually at most 3 units of the same datasheet: to reach the points, add different units or bigger squads, not more copies.
@@ -195,7 +222,8 @@ STRICT RULES:
       "role": "e.g. Primary Damage Core / Anti-Tank / Scoring",
       "enhancement": null,
       "attached_to": null,
-      "points": 190
+      "points": 190,
+      "running_total": 905
     }}
   ],
   "total_points": {int(points_limit * 0.98)}

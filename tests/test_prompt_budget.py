@@ -92,3 +92,15 @@ def test_long_player_text_is_shortened_in_the_prompt():
     assert len(long) < MAX_OPPONENT_CHARS + 20 and long.endswith("(shortened)")
     system, user = _build_prompts("Necrons", "Orks", "y" * 50_000, 2000, [], [], [], {})
     assert len(user) < 10_000
+
+
+def test_feedback_shows_where_the_model_miscounted():
+    from prompts import miscounts
+    result = {"total_points": 1650, "units": [{"unit_id": "immortals", "models": 10, "points": 130},
+                                              {"unit_id": "necron-warriors", "models": 20, "points": 190}]}
+    answer = {"total_points": 1950, "units": [{"unit_id": "immortals", "models": 10, "points": 130},
+                                              {"unit_id": "necron-warriors", "models": 20, "points": 340}]}
+    assert miscounts(answer, result) == ["- 20x necron-warriors: you counted 340, it costs 190",
+                                         "- total: you counted 1950, the real total is 1650"]
+    assert miscounts({"units": [{"unit_id": "immortals", "models": 10}]}, result) == []   # nothing claimed
+    assert miscounts(None, result) == []

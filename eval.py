@@ -83,6 +83,8 @@ async def run_one(army: str, opponent: str, args, say) -> dict:
         "model_best": max(checked) if checked else 0,
         "autofill_pts": sum(int(x.split("(+")[-1].split()[0]) for x in fill if "(+" in x),
         "unreadable": sum(s.get("step") == "invalid_json" for s in steps),
+        # (model's own total, real total) per attempt: does it miscount or stop knowingly?
+        "counts": [(s.get("claimed"), s.get("points")) for s in steps if s.get("step") == "checked"],
         "chapter_units": chapter_units(army, units),
         "errors": res.get("errors") or [], "warnings": res.get("warnings") or [], "autofill": fill,
         "units": [f"{u['models']}x {u['name']} ({u['points']})" + (" WARLORD" if u.get("is_warlord") else "")

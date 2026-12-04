@@ -13,7 +13,7 @@ from factions import allows_unit, is_chapter_army, label, name_of, rules_faction
 from inventory import describe_builds, get_notebook, load_inventory, unit_builds
 from llm import LLMError, extract_json, make_chat
 from meta import get_faction_meta, load_meta_guides
-from prompts import MAX_UNIT_NOTE_CHARS, _build_prompts, _shorten, fit_candidates, retry_feedback
+from prompts import MAX_UNIT_NOTE_CHARS, _build_prompts, _shorten, fit_candidates, miscounts, retry_feedback
 from repair import fix_roster
 from roster_check import (_as_int, available_models, battle_size_for, detachment_budget, roster_from_result,
                           validate_and_price_roster)
@@ -466,7 +466,10 @@ async def generate_army_list(
             if priced_result["units"] or not last_result.get("units"):
                 last_errors, last_warnings, last_result, last_roster = errors, warnings, priced_result, parsed
 
+            claimed = parsed.get("total_points") if isinstance(parsed, dict) else None
             report(step="checked", attempt=attempt, valid=is_valid, points=priced_result["total_points"],
+                   claimed=claimed if isinstance(claimed, (int, float)) else None,
+                   miscounts=miscounts(parsed, priced_result)[:20],
                    errors=errors[:3], error_count=len(errors))
             legal = None
             if is_valid:
@@ -500,7 +503,7 @@ async def generate_army_list(
 
             history[:] = [
                 {"role": "assistant", "content": content},
-                {"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup, staples)},
+                {"role": "user", "content": retry_feedback(errors, priced_result, unit_lookup, staples, parsed)},
             ]
 
     if best_legal is not None:
