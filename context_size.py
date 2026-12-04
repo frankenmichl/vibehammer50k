@@ -6,12 +6,17 @@
 1. Estimates the KV cache per token from the model's architecture
    (/api/show), including hybrid models where only some layers keep a
    cache (qwen3.6: every 4th layer; the rest are state-space layers).
-2. Measures: loads the model with growing context sizes (a one-token
-   request each) and reads /api/ps to see whether it still sits entirely on
-   the GPU. The largest size that does is the suggestion for OLLAMA_NUM_CTX.
+2. Measures: fills the context for real (a long prompt, one token of
+   answer) at growing sizes and compares how fast the model reads it with a
+   short prompt. Reading slows down with length anyway (to about half at
+   60k tokens); if part of the model or its cache spills over to the CPU, it
+   collapses to a fraction. The largest size that reads at more than a
+   quarter of the short prompt's speed is the suggestion for OLLAMA_NUM_CTX.
+   (Ollama's memory figures in /api/ps can't tell: current models reserve
+   their cache as it fills, and some report far less than they use.)
 
-Loading models takes the GPU for a minute or two and pushes other models out
-of it: don't run this while someone else uses that Ollama.
+This takes several minutes (a 60k-token prompt alone needs 2-4) and keeps the
+GPU busy: don't run it while someone else uses that Ollama.
 """
 import argparse
 import json
@@ -22,7 +27,9 @@ import httpx
 
 from config import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL
 
-DEFAULT_SIZES = [16384, 24576, 32768, 49152, 65536, 98304, 131072]
+DEFAULT_SIZES = [24576, 32768, 49152, 65536]
+FILLER = "The Necron Warriors advance across the dead world, gauss flayers raised. "   # ~15 tokens
+SPILL_FACTOR = 0.25     # reading slower than this share of the short prompt's speed: spilled
 
 
 def kv_bytes_per_token(model_info: dict, bytes_per_value: int = 2) -> tuple[int | None, str]:
@@ -46,23 +53,17 @@ def kv_bytes_per_token(model_info: dict, bytes_per_value: int = 2) -> tuple[int 
     return per_token, how
 
 
-def loaded(client: httpx.Client, url: str, model: str) -> dict | None:
-    for m in client.get(f"{url}/api/ps").json().get("models", []):
-        if m.get("name") == model or m.get("model") == model:
-            return m
-    return None
-
-
-def measure(client: httpx.Client, url: str, model: str, num_ctx: int) -> dict:
-    """Load the model with this context (a one-token request) and see where it sits."""
+def read_speed(client: httpx.Client, url: str, model: str, num_ctx: int, tokens: int) -> dict:
+    """Send a prompt of about `tokens` tokens with this context; how fast is it read?"""
     started = time.time()
-    client.post(f"{url}/api/generate", json={
-        "model": model, "prompt": "ok", "stream": False, "keep_alive": "2m",
-        "options": {"num_ctx": num_ctx, "num_predict": 1}}).raise_for_status()
-    m = loaded(client, url, model) or {}
-    size, vram = m.get("size") or 0, m.get("size_vram") or 0
-    return {"num_ctx": num_ctx, "size_gb": round(size / 1e9, 1), "on_gpu_gb": round(vram / 1e9, 1),
-            "all_on_gpu": bool(size) and vram >= size, "seconds": round(time.time() - started)}
+    r = client.post(f"{url}/api/generate", json={
+        "model": model, "prompt": FILLER * max(1, tokens // 15), "stream": False, "keep_alive": "2m",
+        "options": {"num_ctx": num_ctx, "num_predict": 1}})
+    r.raise_for_status()
+    d = r.json()
+    n, seconds = d.get("prompt_eval_count") or 0, (d.get("prompt_eval_duration") or 1) / 1e9
+    return {"num_ctx": num_ctx, "prompt_tokens": n, "tokens_per_second": round(n / seconds),
+            "seconds": round(time.time() - started)}
 
 
 def main(argv=None) -> int:
@@ -89,20 +90,25 @@ def main(argv=None) -> int:
             print(f"KV cache: {how}")
         if args.estimate_only:
             return 0
+        base = read_speed(client, url, args.model, 8192, 4000)
+        print(f"short prompt: {json.dumps(base)}")
         fits = None
         for num_ctx in sorted(args.sizes):
             if max_ctx and num_ctx > max_ctx:
                 break
-            r = measure(client, url, args.model, num_ctx)
-            print(json.dumps(r))
-            if not r["all_on_gpu"]:
-                print(f"  {num_ctx} no longer fits on the GPU entirely ({r['on_gpu_gb']} of {r['size_gb']} GB)")
+            r = read_speed(client, url, args.model, num_ctx, int(num_ctx * 0.9))
+            ratio = r["tokens_per_second"] / max(1, base["tokens_per_second"])
+            print(f"{json.dumps(r)}  ({ratio:.0%} of the short prompt's speed)")
+            if ratio < SPILL_FACTOR:
+                print(f"  {num_ctx}: reading collapsed, the model or its cache no longer fits on the GPU")
                 break
             fits = num_ctx
+            print(f"  a prompt this long takes about {r['seconds']} s just to read")
         if fits:
-            print(f"\nLargest context entirely on the GPU: {fits} tokens -> OLLAMA_NUM_CTX={fits}")
+            print(f"\nLargest context that still fits: {fits} tokens -> OLLAMA_NUM_CTX={fits}\n"
+                  "Long prompts take time to read, so a bigger window only pays where the prompt needs it.")
         else:
-            print("\nEven the smallest size didn't fit on the GPU entirely.")
+            print("\nEven the smallest size made reading collapse: try a smaller model.")
     return 0
 
 

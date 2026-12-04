@@ -269,11 +269,18 @@ make context MODEL=qwen3.6:35b                            # from a checkout
 docker exec vibehammer python context_size.py --model qwen3.6:35b   # or podman exec
 ```
 
-It prints the estimate, then loads the model with growing context sizes and
-checks whether it still fits on the GPU entirely, ending with a line like
-`Largest context entirely on the GPU: 65536 tokens -> OLLAMA_NUM_CTX=65536`.
-This takes a minute or two and pushes other models out of the GPU meanwhile, so
-don't run it while someone else uses that Ollama. Then set the value where the
+It prints the estimate, then fills the context for real at growing sizes and
+compares how fast the model reads it with a short prompt: reading slows down
+with length anyway (to about half at 60k tokens), but if the model no longer
+fits on the GPU it collapses to a fraction. It ends with a line like
+`Largest context that still fits: 65536 tokens -> OLLAMA_NUM_CTX=65536`. This
+takes several minutes and keeps the GPU busy, so don't run it while someone
+else uses that Ollama.
+
+Bigger isn't free: a long prompt takes time to read (on a laptop GPU, about
+four minutes for 60k tokens). The app only sends what the army needs, so a
+bigger window mostly adds the full profiles of big armies, some seconds per
+attempt. Then set the value where the
 app is configured (`-e`, `compose.yaml`, the Quadlet or systemd file) and restart
 the app. The setting applies to every model, so measure the one you use; check
 afterwards with `make eval` that lists didn't get worse (very long prompts can
