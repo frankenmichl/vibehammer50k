@@ -59,6 +59,10 @@ it runs; this file holds the rules for working on it.
 - When a list is short on points, tell the model concretely what fits
   (`point_suggestions`); a bare "add N points" makes it pad with the cheapest
   unit.
+- The model can't add up a list: asked for a total it makes one up (about 400
+  points too high). The `running_total` per unit in the prompt's JSON lets it
+  add two numbers at a time and fill the points itself; keep it. Check prompt
+  changes with `make eval`, twice: single runs vary by ±100 points.
 - Positive hobby language: unbuilt and unpainted models are the **"Pile of
   Opportunity"**, never the "Pile of Shame".
 - Works on an iPad: touch targets of at least 44 px on touch screens, no
