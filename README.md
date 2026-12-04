@@ -54,6 +54,13 @@ The rules database is rebuilt automatically when the rules data changes. The
 image itself contains no rules data. Pin a release instead of `latest` with
 e.g. `:0.2.0`.
 
+**On a Raspberry Pi** (or another ARM machine) the same command works: the
+image exists for aarch64 too, and Docker or Podman pick it on their own. It
+needs a 64-bit OS (the default Raspberry Pi OS on a Pi 4 or 5; also available
+for the Pi 3). The app itself is light, but a Pi can't run a local AI model for
+the list builder: point `OLLAMA_URL` at Ollama on a machine with a strong
+graphics card, or use Claude or another API.
+
 With compose, `compose.yaml` has everything set up (and comments for every
 setting); it uses the published image:
 
