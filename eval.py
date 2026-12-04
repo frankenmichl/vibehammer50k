@@ -29,7 +29,7 @@ from database import fetch_units_for_faction
 from factions import is_chapter_army, label, name_of, rules_faction, unit_faction
 
 DEFAULT_RUNS = [  # (army, opponent): small and big armies, chapters with and without their own briefing
-    ("necrons", "space-marines"), ("orks", "necrons"), ("aeldari", "necrons"), ("tyranids", "space-marines"),
+    ("necrons", "adeptus-astartes"), ("orks", "necrons"), ("aeldari", "necrons"), ("tyranids", "adeptus-astartes"),
     ("astra-militarum", "necrons"), ("iron-hands", "necrons"), ("blood-angels", "tyranids"),
     ("space-wolves", "orks"),
 ]
