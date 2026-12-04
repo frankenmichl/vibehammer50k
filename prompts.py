@@ -174,6 +174,7 @@ a. Start from the player's core (if any), then the proven meta units.
 b. Check the list covers every job: anti-tank, anti-infantry, objective holders, action/scoring units, screening; fill gaps first.
 c. Every Leader leads a unit it can lead. Avoid a second copy of a support unit unless the list needs that job twice.
 d. Spend the remaining points on upgrades (bigger squads, enhancements) before cheap filler.
+e. Count as you go: give every unit its "points" (from its candidate line, for the size you chose) and keep a running total. A {points_limit}-point list usually has {points_limit // 200}-{points_limit // 130} units. Only stop adding when "total_points" is between {int(points_limit * 0.96)} and {points_limit}.
 
 STRICT RULES:
 1. Use ONLY units from the candidate list with exact `unit_id` values and valid model counts. Usually at most 3 units of the same datasheet: to reach the points, add different units or bigger squads, not more copies.
@@ -193,9 +194,11 @@ STRICT RULES:
       "loadout": "Chosen wargear with counts, e.g. 2x Plasmacyte",
       "role": "e.g. Primary Damage Core / Anti-Tank / Scoring",
       "enhancement": null,
-      "attached_to": null
+      "attached_to": null,
+      "points": 190
     }}
-  ]
+  ],
+  "total_points": {int(points_limit * 0.98)}
 }}"""
 
     user_prompt = (
