@@ -10,31 +10,17 @@ def lonely_lord():
     return roster
 
 
-def test_idle_leader_gets_one_improvement_round(client, fake_ollama):
-    requests = fake_ollama([lonely_lord(), valid_necrons()])
+def test_idle_leaders_are_attached_by_the_app_without_another_round(client, fake_ollama):
+    """A leader next to a unit it could lead but leading nobody: the app attaches
+    it instead of asking the model again (a minute with a local model)."""
+    requests = fake_ollama([lonely_lord()])
     data = client.post("/api/generate", json=GENERATE).json()
-    assert len(requests) == 2
-    feedback = requests[1]["messages"][-1]["content"]
-    assert "Lokhust Lord leads no unit, although Lokhust Destroyers is in the list without a leader" in feedback
+    assert len(requests) == 1
     assert data["valid"] is True
+    assert "Changed by the app: Lokhust Lord now leads Lokhust Destroyers." in data["warnings"]
     assert not any("leads no unit" in w for w in data["warnings"])
-
-
-def test_idle_leader_still_there_is_a_warning(client, fake_ollama):
-    requests = fake_ollama([lonely_lord(), lonely_lord(), lonely_lord()])
-    data = client.post("/api/generate", json=GENERATE).json()
-    assert len(requests) == 2  # only one improvement round
-    assert data["valid"] is True
-    assert "Lokhust Lord leads no unit, but could lead Lokhust Destroyers." in data["warnings"]
-
-
-def test_worse_second_answer_keeps_the_first(client, fake_ollama):
-    worse = lonely_lord()
-    worse["units"][0].pop("attached_to")  # the Overlord leaves his Warriors too: two idle leaders
-    fake_ollama([lonely_lord(), worse])
-    data = client.post("/api/generate", json=GENERATE).json()
-    assert data["attempts"] == 1
-    assert sum("leads no unit" in w for w in data["warnings"]) == 1
+    lord = next(u for u in data["units"] if u["unit_id"] == "lokhust-lord")
+    assert lord["attached_to"] == "lokhust-destroyers"
 
 
 def test_result_carries_app_facts(client, fake_ollama):

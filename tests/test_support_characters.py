@@ -57,3 +57,33 @@ def test_repair_drops_copies_over_the_datasheet_limit():
     fixed, notes = fix_roster(roster, ctx.validate, ctx.unit_lookup, ctx.leader_map, max_over=200)
     assert notes == ["Left out 5 extra Eradicator Squad with melta rifles (at most 3)"]
     assert sum(u["unit_id"] == "eradicator-squad-with-melta-rifles" for u in fixed["units"]) == 3
+
+
+def test_idle_characters_are_attached_by_the_app():
+    """Seen in a real run: a Blood Angels Captain next to free squads, leading nobody.
+    The app attaches it instead of asking the model again."""
+    from tests.rosters import valid_necrons
+    ctx = ArmyContext("necrons", 2000, "shopping", None, None)
+    roster = valid_necrons()                       # a legal list, its leaders detached
+    for u in roster["units"]:
+        if u["unit_id"] in ("overlord", "lokhust-lord"):
+            u.pop("attached_to", None)
+    ok, errors, warnings, result = ctx.validate(roster)
+    assert ok, errors
+    assert ctx.idle_leaders(result)
+    fixed = ctx.attach_idle(result)
+    assert not ctx.idle_leaders(fixed)
+    leads = {u["name"]: u.get("attached_to_name") for u in fixed["units"]}
+    assert leads["Overlord"] == "Necron Warriors" and leads["Lokhust Lord"] == "Lokhust Destroyers"
+    assert any("now leads Lokhust Destroyers" in w for w in fixed["warnings"])
+
+
+def test_a_result_turns_back_into_its_roster():
+    from roster_check import roster_from_result
+    ctx = ArmyContext("necrons", 2000, "shopping", None, None)
+    from tests.rosters import valid_necrons
+    _, _, _, result = ctx.validate(valid_necrons())
+    again = ctx.validate(roster_from_result(result))[3]
+    assert [(u["unit_id"], u["models"], u.get("attached_to")) for u in again["units"]] == \
+        [(u["unit_id"], u["models"], u.get("attached_to")) for u in result["units"]]
+    assert again["total_points"] == result["total_points"]

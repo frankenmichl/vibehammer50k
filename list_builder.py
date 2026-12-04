@@ -15,7 +15,8 @@ from llm import LLMError, extract_json, make_chat
 from meta import get_faction_meta, load_meta_guides
 from prompts import MAX_UNIT_NOTE_CHARS, _build_prompts, _shorten, fit_candidates, retry_feedback
 from repair import fix_roster
-from roster_check import _as_int, available_models, battle_size_for, detachment_budget, validate_and_price_roster
+from roster_check import (_as_int, available_models, battle_size_for, detachment_budget, roster_from_result,
+                          validate_and_price_roster)
 from wargear import options_line
 
 MAX_ATTEMPTS = 4
@@ -237,6 +238,41 @@ class ArmyContext:
         def badness(result):
             return 10 * len(missing_core(result)) + len(idle_leaders(result))
 
+        def attach_idle(result):
+            """Attach characters that lead nobody to a unit in the list they may
+            lead, keeping the first attachment the rules check accepts. Cheaper
+            than another model round trip (a minute with a local model).
+            Returns the (possibly) changed result."""
+            if not idle_leaders(result):
+                return result
+            roster = roster_from_result(result)
+            ok, *_ = validate(roster)
+            if not ok:
+                return result
+            notes = []
+            for i, u in enumerate(roster["units"]):
+                if u.get("attached_to"):
+                    continue
+                present = [x["unit_id"] for x in roster["units"]]
+                led = {x.get("attached_to") for x in roster["units"] if x.get("attached_to")}
+                for target in leader_map.get(u["unit_id"], []):
+                    if target not in present or target in led:
+                        continue
+                    trial = json.loads(json.dumps(roster))   # (a local 'copy' shadows the module here)
+                    trial["units"][i]["attached_to"] = target
+                    t_ok, _, _, t_result = validate(trial)
+                    if t_ok:
+                        roster = trial
+                        notes.append(f"Changed by the app: {unit_lookup[u['unit_id']]['name']} now leads "
+                                     f"{unit_lookup[target]['name']}.")
+                        break
+            if not notes:
+                return result
+            ok, errors, warnings, fixed = validate(roster)
+            fixed.update({k: result[k] for k in ("attempts", "autofill", "strategy") if k in result},
+                         valid=ok, errors=errors, warnings=notes + list(result.get("warnings") or []))
+            return fixed
+
         meta_rank = {name: i + 1 for i, name in enumerate(meta_ranking(meta))}
         preferred_dets = [d.split(" (")[0].strip() for d in meta.get("preferred_detachments", [])]
 
@@ -347,6 +383,7 @@ async def generate_army_list(
     history: list[dict] = []
 
     validate, finish, shortcomings, badness = ctx.validate, ctx.finish, ctx.shortcomings, ctx.badness
+    attach_idle = ctx.attach_idle
     staples, avoid_ids = ctx.staples, ctx.avoid_ids
 
     def try_autofill(roster, attempt):
@@ -442,6 +479,7 @@ async def generate_army_list(
                     legal = fixed
 
             if legal:
+                legal = attach_idle(legal)
                 issues = shortcomings(legal)
                 if not issues:
                     return finish(legal)

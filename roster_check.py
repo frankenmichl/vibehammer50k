@@ -506,3 +506,18 @@ def _mixed_hint(name: str, models: int, pts: int, opts: list[dict], mix: dict) -
     else:
         hint += " For both, field two smaller squads."
     return hint
+
+
+def roster_from_result(result: dict) -> dict:
+    """A checked result back into the roster it came from (as the model or the
+    editor writes it), to change it and check it again."""
+    return {
+        "detachments": [d["name"] for d in result.get("detachments") or []],
+        "strategy": result.get("strategy", ""),
+        "units": [{
+            "unit_id": u["unit_id"], "models": u["models"], "is_warlord": bool(u.get("is_warlord")),
+            "enhancement": (u.get("enhancement") or {}).get("name"), "attached_to": u.get("attached_to"),
+            "loadout": u.get("loadout") or "", "role": u.get("role") or "",
+            "wargear": ((u.get("wargear") or {}).get("choices") or None),
+        } for u in result.get("units") or []],
+    }
