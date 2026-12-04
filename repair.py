@@ -84,6 +84,14 @@ def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict
             name = unit_lookup.get(unit_id, {}).get("name", unit_id)
             yield f"Left out {len(extra)} extra {name} (at most {limit})", edited
 
+    # Units the model made up ("Unknown unit_id 'deathwatch-veterans'"): leave them
+    # out, all at once; autofill tops up the points afterwards.
+    unknown = set(re.findall(r"Unknown unit_id '([^']+)'", problem_text))
+    if unknown:
+        edited = copy.deepcopy(roster)
+        edited["units"] = [u for u in units if not (isinstance(u, dict) and str(u.get("unit_id")) in unknown)]
+        yield f"Left out {', '.join(sorted(unknown))} (not a unit of this army)", edited
+
     # Units that can't lead anyone but claim an attachment (the model writing
     # "attached_to" for a Drop Pod's passengers): all of them at once, since the
     # rules check reports two Drop Pods as one problem and detaching one alone

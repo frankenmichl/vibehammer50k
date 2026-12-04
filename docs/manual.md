@@ -193,6 +193,12 @@ card), Claude, or any OpenAI-compatible service. Choose it once in **⚙️ Sett
 use, and **Change** takes you there, e.g. to switch to Claude while the computer
 with Ollama sleeps.
 
+For Ollama, Settings lists the models installed on that machine, with their
+size (e.g. *qwen3.6:35b · 35.5B · 22.6 GB*): a model has to fit into the graphics
+card's memory to be fast. Which models work well, and how to give a model more
+room to read big armies, is in the README under *Choosing a local model* and
+*Context size*; whoever runs the server sets that up once.
+
 Then choose:
 
 1. **Your army**, and whether to follow your 🤖 rules from the notebook.

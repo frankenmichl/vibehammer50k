@@ -11,9 +11,11 @@ from database import (fetch_detachments_for_faction, fetch_enhancements_for_fact
                       fetch_units_for_faction)
 from factions import allows_unit, is_chapter_army, label, name_of, rules_faction, section_of, unit_faction
 from inventory import describe_builds, get_notebook, load_inventory, unit_builds
-from llm import LLMError, extract_json, make_chat
+from llm import LLMError, context_window, extract_json, make_chat
 from meta import get_faction_meta, load_meta_guides
-from prompts import MAX_UNIT_NOTE_CHARS, _build_prompts, _shorten, fit_candidates, miscounts, retry_feedback
+from config import OLLAMA_NUM_CTX
+from prompts import (MAX_UNIT_NOTE_CHARS, _build_prompts, _shorten, candidate_budget, fit_candidates, miscounts,
+                     retry_feedback)
 from repair import fix_roster
 from roster_check import (_as_int, available_models, battle_size_for, detachment_budget, roster_from_result,
                           validate_and_price_roster)
@@ -41,7 +43,7 @@ class ArmyContext:
 
     def __init__(self, faction_id: str, points_limit: int, inventory_mode: str,
                  detachment_choice: list[str] | None = None, disposition_choice: str | None = None,
-                 all_units: bool = False):
+                 all_units: bool = False, context_tokens: int | None = None):
         if inventory_mode not in INVENTORY_MODES:
             raise HTTPException(status_code=400, detail=f"Unknown inventory mode '{inventory_mode}'.")
 
@@ -181,7 +183,8 @@ class ArmyContext:
                 "short": f"{head}{lead_str}{note_str}" + (f" | {opts}" if opts else ""),
                 "priority": priority,
             })
-        prompt_candidates = fit_candidates(candidate_parts)
+        # The model's context decides how much of the army fits in full
+        prompt_candidates = fit_candidates(candidate_parts, candidate_budget(context_tokens or OLLAMA_NUM_CTX))
         chapter_ids = frozenset(chapter_ids) if (chapter and not own_meta) else frozenset()
         chapter_note = ""
         if chapter and chapter_unit_names and not own_meta:
@@ -354,7 +357,8 @@ async def generate_army_list(
         if progress:
             progress(event)
 
-    ctx = ArmyContext(faction_id, points_limit, inventory_mode, detachment_choice, disposition_choice)
+    ctx = ArmyContext(faction_id, points_limit, inventory_mode, detachment_choice, disposition_choice,
+                      context_tokens=context_window(provider, model))
     unit_lookup, enhancements, leader_map, meta = ctx.unit_lookup, ctx.enhancements, ctx.leader_map, ctx.meta
     prompt_candidates, core_ids, chosen_names = ctx.prompt_candidates, ctx.core_ids, ctx.chosen_names
     prompt_detachments, prompt_enhancements = ctx.prompt_detachments, ctx.prompt_enhancements

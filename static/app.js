@@ -33,6 +33,7 @@ function activateTab(tabId, { showLists = true } = {}) {
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === tabId));
   if (tabId === "tab-data") {
+    loadModels();          // e.g. a model installed meanwhile
     loadDataTab();
     loadRulesInfo();
     loadImportProblems();
@@ -316,9 +317,12 @@ async function loadModels() {
   // "ollama-model" is where older versions stored the Ollama choice.
   const wanted = settings[modelSettingKey()] || (currentProvider() === "ollama" ? settings["ollama-model"] : null);
   const hint = document.getElementById("llm-hint");
+  // What the AI server really has: for Ollama the installed models, with their
+  // parameters and size. Nothing made up when it can't be reached.
   let models = [];
+  hint.textContent = "";
   try {
-    const res = await fetch("/api/llm/models?provider=" + encodeURIComponent(currentProvider()) +
+    const res = await fetch("/api/llm/models?details=1&provider=" + encodeURIComponent(currentProvider()) +
       "&url=" + encodeURIComponent(currentLlmUrl()));
     const data = await res.json();
     models = Array.isArray(data) ? data : (data.models || []);
@@ -328,19 +332,32 @@ async function loadModels() {
     }
   } catch (e) {
     console.warn("Could not fetch models:", e);
+    hint.textContent = "⚠ The AI server can't be reached.";
   }
+  models = models.map(m => typeof m === "string" ? { name: m } : m);
+  sel.innerHTML = "";
   if (models.length === 0) {
+    // Keep the remembered choice visible (and usable once the server is back).
+    const fallback = wanted || serverDefaultModel();
+    if (fallback) {
+      const opt = new Option(`${fallback} (not reachable right now)`, fallback);
+      sel.appendChild(opt);
+    }
     updateAiSummary();
     return;
   }
-  sel.innerHTML = "";
   models.forEach(m => {
-    const opt = document.createElement("option");
-    opt.value = m;
-    opt.textContent = m;
-    sel.appendChild(opt);
+    const facts = [m.params, m.size_gb ? `${m.size_gb} GB` : "",
+                   m.context ? `${Math.round(m.context / 1024)}k context (measured)` : ""].filter(Boolean).join(" · ");
+    sel.appendChild(new Option(facts ? `${m.name} · ${facts}` : m.name, m.name));
   });
-  if (wanted && models.includes(wanted)) sel.value = wanted;
+  const names = models.map(m => m.name);
+  if (wanted && names.includes(wanted)) sel.value = wanted;
+  else if (names.includes(serverDefaultModel())) sel.value = serverDefaultModel();
+  if (currentProvider() === "ollama") {
+    hint.textContent = `${names.length} model${names.length === 1 ? "" : "s"} installed in Ollama. `
+      + "Install more with “ollama pull <name>” on that machine, then ↻.";
+  }
   updateAiSummary();
 }
 
@@ -594,11 +611,15 @@ async function applyServerConfig() {
       el.dataset.locked = "1";
     }
   });
-  const model = document.getElementById("ollama-model");
-  if (cfg.ollama_model && ![...model.options].some(o => o.value === cfg.ollama_model)) {
-    model.add(new Option(cfg.ollama_model, cfg.ollama_model), 0);
-    model.value = cfg.ollama_model;
-  }
+  serverConfig = cfg;
+}
+
+let serverConfig = {};
+
+// The model the server suggests for the chosen provider (OLLAMA_MODEL, CLAUDE_MODEL).
+function serverDefaultModel() {
+  return currentProvider() === "anthropic" ? serverConfig.claude_model : currentProvider() === "ollama"
+    ? serverConfig.ollama_model : "";
 }
 
 async function init() {

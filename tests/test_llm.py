@@ -155,3 +155,27 @@ def test_claude_without_any_credentials_is_readable(client, monkeypatch):
     assert "ANTHROPIC_API_KEY" in r.json()["detail"]
     data = client.get("/api/llm/models", params={"provider": "anthropic"}).json()
     assert "ANTHROPIC_API_KEY" in data["error"] and data["models"]
+
+
+def test_installed_ollama_models_come_with_details(client, monkeypatch):
+    import httpx
+    import llm
+    tags = {"models": [
+        {"name": "qwen3.6:35b", "size": 22_600_000_000, "details": {"parameter_size": "35.5B", "quantization_level": "Q4_K_M"}},
+        {"name": "gemma4:26b", "size": 17_200_000_000, "details": {"parameter_size": "25.2B"}}]}
+    real = httpx.AsyncClient
+    monkeypatch.setattr(llm.httpx, "AsyncClient",
+                        lambda *a, **k: real(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=tags)), **k))
+    data = client.get("/api/llm/models", params={"provider": "ollama", "url": "http://ollama.test:11434",
+                                                 "details": "1"}).json()
+    assert data == [{"name": "gemma4:26b", "params": "25.2B", "size_gb": 17.2, "quantization": "", "context": None},
+                    {"name": "qwen3.6:35b", "params": "35.5B", "size_gb": 22.6, "quantization": "Q4_K_M",
+                     "context": None}]
+    plain = client.get("/api/llm/models", params={"provider": "ollama", "url": "http://ollama.test:11434"}).json()
+    assert plain == ["gemma4:26b", "qwen3.6:35b"]          # without details: names, as before
+
+
+def test_model_details_when_ollama_is_unreachable(client):
+    data = client.get("/api/llm/models", params={"provider": "ollama", "url": "http://127.0.0.1:9",
+                                                 "details": "1"}).json()
+    assert data["models"] == [] and data["error"]

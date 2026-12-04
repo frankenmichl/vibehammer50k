@@ -333,3 +333,12 @@ def test_ai_model_lives_in_settings(page):
     page.reload()
     page.wait_for_load_state("networkidle")
     assert page.locator("#ai-summary").inner_text().startswith("Claude")   # remembered in this browser
+
+
+def test_model_list_shows_only_what_is_there(page):
+    """No Ollama in the tests: the list keeps the configured model, marked as not
+    reachable, instead of made-up entries."""
+    open_tab(page, "tab-data")
+    page.wait_for_selector("#llm-hint:has-text('⚠')")
+    options = page.locator("#ollama-model option").all_inner_texts()
+    assert options == ["qwen3.6:35b (not reachable right now)"], options

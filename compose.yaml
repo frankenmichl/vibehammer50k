@@ -15,7 +15,9 @@ services:
       # e.g. http://192.168.1.50:11434
       OLLAMA_URL: http://host.docker.internal:11434
       # OLLAMA_MODEL: qwen3.6:35b
-      # OLLAMA_NUM_CTX: "24576"   # context window; more needs more GPU memory
+      # Context window in tokens; more lets big armies' datasheets into the prompt but
+      # needs GPU memory. What fits: docker exec vibehammer python context_size.py --model <model>
+      # OLLAMA_NUM_CTX: "24576"
       # ANTHROPIC_API_KEY: sk-ant-...      # to use Claude
       # OPENAI_API_KEY: sk-...             # only ever sent to OPENAI_BASE_URL
       # OPENAI_BASE_URL: https://api.openai.com/v1
