@@ -33,7 +33,11 @@ def only_short_on_points(errors: list[str]) -> bool:
 
 
 def meta_ranking(meta: dict) -> list[str]:
-    """Names of the faction's most-taken units, in rank order (#1 first)."""
+    """Names of the faction's most-taken units, in rank order (#1 first): from
+    the structured statistics if the briefing has them, else its text line."""
+    if meta.get("units"):
+        ranked = sorted(meta["units"], key=lambda u: -(u.get("share") or 0))
+        return [u["name"] for u in ranked if u.get("name")]
     for line in meta.get("core_combos", []):
         if line.startswith(STAPLES_PREFIX):
             return line[len(STAPLES_PREFIX):].split(", ")

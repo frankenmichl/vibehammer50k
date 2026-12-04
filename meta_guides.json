@@ -2,7 +2,8 @@
   "_about": {
     "source": "https://whatshot40k.com faction pages (Listhammer data: 2000 pts singles, 5+ rounds, 16+ players)",
     "window": "four weeks to 22 Nov 2026",
-    "note": "Detachments/units outside the faction's own lists (chapter detachments, allies) are omitted because the list builder cannot use them."
+    "note": "Detachments/units outside the faction's own lists (chapter detachments, allies) are omitted because the list builder cannot use them.",
+    "updated": "2026-11-22"
   },
   "adepta-sororitas": {
     "preferred_detachments": [

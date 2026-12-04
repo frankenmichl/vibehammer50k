@@ -289,3 +289,17 @@ def test_choices_are_remembered_across_reloads(page, api):
     page.reload()
     page.wait_for_load_state("networkidle")
     assert page.locator("#faction-select").input_value() == choice
+
+
+def test_meta_briefing_import_in_settings(page, tmp_path):
+    import json as _json
+    pack = {"format": "vibehammer-meta-pack", "version": 1,
+            "about": {"source": "e2e", "window": "a test window", "updated": "2000-01-01"},
+            "factions": {"necrons": {"units": [{"name": "Overlord", "share": 0.5}]}}}
+    f = tmp_path / "test.vhmeta.json"
+    f.write_text(_json.dumps(pack))
+    open_tab(page, "tab-data")
+    page.set_input_files("#meta-pack-file", str(f))
+    page.wait_for_selector("#meta-pack-status:has-text('Imported the briefing for 1 armies')")
+    page.wait_for_selector("#meta-info:has-text('Collected before the latest balance update')")
+    shot(page, "meta-briefing-settings")

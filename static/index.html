@@ -279,6 +279,21 @@
     </section>
 
     <section class="panel-box data-section">
+      <h2>📊 Meta briefing</h2>
+      <p class="data-note">What the AI builder is told about proven detachments and units, from tournament
+        statistics. A newer briefing (a <code>.vhmeta.json</code> file) can be imported here; it holds only names,
+        shares and dates.</p>
+      <div id="meta-info" class="data-note"></div>
+      <div class="data-buttons">
+        <a class="copy-btn" href="/api/meta-pack" download>⬇ Export briefing</a>
+        <label class="copy-btn file-btn">⬆ Import briefing…
+          <input type="file" id="meta-pack-file" accept=".json,application/json" hidden>
+        </label>
+      </div>
+      <div id="meta-pack-status" class="data-status"></div>
+    </section>
+
+    <section class="panel-box data-section">
       <h2>📚 Rules data</h2>
       <div id="rules-info" class="data-note">Loading…</div>
       <div class="data-buttons">

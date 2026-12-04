@@ -32,6 +32,7 @@ from gw_export import gw_export
 from list_import import _languages as gw_language_packs
 from wargear import wargear_bounds, wargear_options
 from llm import CLAUDE_SUGGESTED_MODELS, LLMError, list_models
+import meta as meta_module
 from meta import get_faction_meta, load_meta_guides, save_faction_meta
 from list_import import describe_list, from_newrecruit, import_list
 
@@ -715,6 +716,29 @@ def _version_tuple(v: str) -> tuple:
     return tuple(int(p) if p.isdigit() else 0 for p in re.split(r"[.+-]", v or "0"))
 
 
+@app.get("/api/meta-pack")
+def api_export_meta_pack():
+    """The whole meta briefing as a file, to keep or share."""
+    pack = meta_module.export_meta_pack()
+    name = f"vibehammer-meta-{pack['about'].get('updated') or date.today()}.vhmeta.json"
+    return Response(json.dumps(pack, indent=1, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.post("/api/meta-pack")
+async def api_import_meta_pack(request: Request):
+    """A newer briefing from a file: statistics only, checked field by field."""
+    body = await request.body()
+    if len(body) > MAX_PACK_BYTES:
+        raise HTTPException(status_code=413, detail="That file is far too big for a meta pack.")
+    try:
+        pack = meta_module.clean_meta_pack(json.loads(body))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e) if isinstance(e, meta_module.MetaPackError)
+                            else "That file is not valid JSON.")
+    return meta_module.import_meta_pack(pack)
+
+
 @app.get("/api/data-info")
 def api_data_info():
     """How current the rules data and the meta briefing are."""
@@ -734,7 +758,9 @@ def api_data_info():
             "provisional": any(not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) for s in slates if s),
             "database_built": datetime.fromtimestamp(built).isoformat(timespec="minutes") if built else None,
         },
-        "meta": {"window": about.get("window"), "source": about.get("source")},
+        "meta": {"window": about.get("window"), "source": about.get("source"), "updated": about.get("updated"),
+                 # Collected before the latest balance update: units' value may have changed since
+                 "stale": bool(about.get("updated") and dated and about["updated"] < dated[-1])},
         "install": "container" if _in_container() else "source",
     }
 

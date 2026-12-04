@@ -101,6 +101,7 @@ async function loadRulesInfo() {
       <strong>${esc(date(r.dataslate))}</strong>${r.provisional ? " (some entries still provisional)" : ""}.</div>
     <div>Rules database built ${esc(r.database_built ? new Date(r.database_built).toLocaleString() : "—")}.</div>
     ${dataInfo.meta.window ? `<div>Meta statistics: ${esc(dataInfo.meta.window)}.</div>` : ""}`;
+  showMetaInfo();
 }
 
 const UPDATE_STEPS = {
@@ -2668,6 +2669,32 @@ function setNewArmyKind(kind) {
 
 document.querySelectorAll("[data-army-kind]").forEach(b =>
   b.addEventListener("click", () => setNewArmyKind(b.dataset.armyKind)));
+
+// --- The meta briefing: freshness, import and export ----------------------------------
+function showMetaInfo() {
+  const box = document.getElementById("meta-info");
+  if (!box || !dataInfo) return;
+  const m = dataInfo.meta || {};
+  box.innerHTML = [
+    m.source ? `Source: ${esc(m.source)}` : "",
+    m.window ? `Data: ${esc(m.window)}` : "",
+    m.stale ? `<span class="build-warn">⚠ Collected before the latest balance update (${esc(dataInfo.rules.dataslate)}):
+      units' value may have changed. A newer briefing would help the AI builder.</span>` : "",
+  ].filter(Boolean).map(l => `<div>${l}</div>`).join("");
+}
+
+document.getElementById("meta-pack-file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const status = document.getElementById("meta-pack-status");
+  const res = await fetch("/api/meta-pack", { method: "POST", body: await file.text() });
+  const data = await readJson(res);
+  status.textContent = res.ok
+    ? `✓ Imported the briefing for ${data.factions} armies${data.about.window ? ` (${data.about.window})` : ""}.`
+    : "⚠ " + (data.detail || res.statusText);
+  if (res.ok) loadRulesInfo();
+});
 
 // --- Settings and game packs (other games) ---------------------------------------------
 let appSettings = { other_games: false };

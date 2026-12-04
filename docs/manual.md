@@ -239,6 +239,10 @@ switch for other games:
   edits) as one file, and restore it later or on another machine. The app also
   keeps the state from before the first change of each day (the last 30 days),
   and one from before every restore or move, so a slip can be undone.
+- **Meta briefing** – where the AI builder's tournament statistics come from and
+  how old they are; a warning shows when they were collected before the latest
+  balance update. A newer briefing (a `.vhmeta.json` file someone shared) is
+  imported here, and the current one exported.
 - **Rules data** – which version of the rules data you have, and whether a newer
   one is out (new points, detachments). Updating is one command on the server.
 - **Import problems** – lists from other apps that weren't fully understood

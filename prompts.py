@@ -180,14 +180,35 @@ def _build_prompts(
         return sum(dp_by_name.get(n, 0) for n in names) <= budget
 
     preferred = [line for line in meta.get("preferred_detachments", []) if fits(line)]
+    pct = lambda x: f"{round(x * 100)}%"  # noqa: E731
+
+    # Structured statistics (meta format v2) where the briefing has them: which
+    # detachments win and what goes into them, and how common each unit is.
+    stats = []
+    for d in (meta.get("detachments") or [])[:3]:
+        if not fits(d["name"]):
+            continue
+        facts = [f"{d['dp']} DP" if d.get("dp") else "", f"in {pct(d['share'])} of lists" if d.get("share") else "",
+                 f"{pct(d['win_rate'])} wins" if d.get("win_rate") else ""]
+        line = f"{d['name']} ({', '.join(f for f in facts if f)})" if any(facts) else d["name"]
+        if d.get("staples"):
+            line += ": usually with " + ", ".join(d["staples"][:8])
+        stats.append(line)
+    units = [u for u in meta.get("units") or [] if u.get("name")][:12]
+    if units:
+        stats.append("Most-taken units (share of winning lists): "
+                     + ", ".join(u["name"] + (f" {pct(u['share'])}" if u.get("share") else "") for u in units))
 
     meta_block = ""
-    if preferred or meta.get("core_combos"):
+    if preferred or meta.get("core_combos") or stats:
         meta_block = "\nCOMPETITIVE META BRIEFING:\n"
-        if preferred:
+        if stats:
+            meta_block += "- Tournament statistics:\n  * " + "\n  * ".join(stats) + "\n"
+        if preferred and not meta.get("detachments"):
             meta_block += "- Proven Detachments: " + "; ".join(preferred) + "\n"
-        if meta.get("core_combos"):
-            meta_block += "- High-performing Meta Synergies:\n  * " + "\n  * ".join(meta["core_combos"]) + "\n"
+        combos = [c for c in meta.get("core_combos", []) if not (units and c.startswith("Most-taken units"))]
+        if combos:
+            meta_block += "- High-performing Meta Synergies:\n  * " + "\n  * ".join(combos) + "\n"
 
     system_prompt = f"""You are an expert Warhammer 40,000 (11th Edition) competitive tournament list builder.
 Build an optimized army list for '{faction_id}' to defeat '{opponent_faction}'.
