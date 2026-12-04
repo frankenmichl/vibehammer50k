@@ -134,3 +134,15 @@ def test_repair_leaves_out_a_unit_when_well_over_but_never_core_or_warlord():
     kept = [u["unit_id"] for u in fixed["units"]]
     assert "monolith" in kept and any(u.get("is_warlord") for u in fixed["units"])
     assert ctx.validate(fixed)[3]["total_points"] <= 2000
+
+
+def test_repair_leaves_out_units_the_model_made_up():
+    """Real run (qwen3-coder): 'deathwatch-veterans' in an Iron Hands list, kept for
+    three attempts; nothing could repair it and the list failed."""
+    ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        U("captain-in-terminator-armour", is_warlord=True), U("terminator-assault-squad", 10),
+        U("deathwatch-veterans", 5)]}
+    fixed, notes = fix_roster(roster, ctx.validate, ctx.unit_lookup, ctx.leader_map, max_over=300)
+    assert notes == ["Left out deathwatch-veterans (not a unit of this army)"]
+    assert [u["unit_id"] for u in fixed["units"]] == ["captain-in-terminator-armour", "terminator-assault-squad"]
