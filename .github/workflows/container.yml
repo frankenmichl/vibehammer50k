@@ -46,6 +46,9 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           # v0.2.0 -> 0.2.0, 0.2 and latest; a manual run -> manual
+          # The repository's detected license would say AGPL-3.0; it is 3 or later
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
