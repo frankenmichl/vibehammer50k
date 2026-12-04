@@ -22,6 +22,8 @@ Volume=vibehammer-data:/data
 # Ollama on another machine (or host.containers.internal for this one)
 Environment=OLLAMA_URL=http://192.168.1.50:11434
 # Environment=OLLAMA_MODEL=qwen3.6:35b
+# Context window; what fits: podman exec vibehammer python context_size.py --model <model>
+# Environment=OLLAMA_NUM_CTX=24576
 # Environment=ANTHROPIC_API_KEY=sk-ant-...
 # Only use the servers configured here (recommended when others can reach it)
 # Environment=VIBEHAMMER_LOCK_LLM_URLS=1

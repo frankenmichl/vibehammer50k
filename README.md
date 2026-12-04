@@ -144,7 +144,7 @@ Set these with `-e` (`docker run`/`podman run`), in `compose.yaml`, as
 |---|---|---|
 | `OLLAMA_URL` | `http://host.docker.internal:11434` in compose | Your Ollama server |
 | `OLLAMA_MODEL` | `qwen3.6:35b` | Model preselected in ⚙️ Settings → AI model |
-| `OLLAMA_NUM_CTX` | `24576` | The local model's context window in tokens. Bigger lets more of a big army's datasheets into the prompt but needs more GPU memory. Setting `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` **on the Ollama server** roughly halves that memory. |
+| `OLLAMA_NUM_CTX` | `24576` | The local model's context window in tokens. Bigger lets more of a big army's datasheets into the prompt but needs more GPU memory: see [Context size](#context-size-how-much-the-model-can-read) for how to find out what fits. |
 | `ANTHROPIC_API_KEY` | – | Enables Claude |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | |
 | `OPENAI_API_KEY` | – | Key for an OpenAI-compatible API; only ever sent to `OPENAI_BASE_URL` |
@@ -231,6 +231,56 @@ shows which one is in use):
 | OpenAI-compatible | Enter the base URL (e.g. `https://api.openai.com/v1`, OpenRouter, llama.cpp, LM Studio). `OPENAI_API_KEY` is sent only to `OPENAI_BASE_URL`. |
 
 API keys stay on the server and are never sent to the browser.
+
+### Choosing a local model
+
+The list builder needs a model that follows long instructions and returns clean
+JSON; it is developed and tested with **`qwen3.6:35b`** (about 23 GB). As a rule
+of thumb, a model needs its download size plus room for its context (below) in
+GPU memory; if part of it spills over to the CPU, it gets many times slower.
+⚙️ Settings lists the models installed in Ollama with their parameter count and
+size; install more on the Ollama machine with `ollama pull <name>`, then ↻.
+
+Mixture-of-experts models (only a few billion parameters active per word, e.g.
+`qwen3.6:35b`, `gemma4:26b`) are much faster than dense models of the same size.
+"Thinking" models reason before answering: often better, but several times
+slower, and the thinking takes up context. `make eval` (see
+[Tests](#tests)) compares models on your machine: legal lists, points, time and
+how many units are proven meta picks.
+
+### Context size: how much the model can read
+
+The prompt holds the rules, your army's datasheets, the meta briefing and the
+model's answer. With a local model all of it has to fit into the model's
+**context window**, set by `OLLAMA_NUM_CTX` (default 24,576 tokens). If it doesn't
+fit, Ollama quietly drops the start of the prompt, rules included; so the app
+shortens the prompt to the window instead: for big armies (Space Marines, with
+70+ datasheets), units that aren't your core, meta picks or in your collection
+are then described without their profiles.
+
+A bigger window lets everything in, but needs GPU memory: the model keeps a
+cache for every token of context. How much depends on the model, a lot: about
+22 KB per token for `qwen3.6:35b` (only every 4th layer keeps a cache), 96 KB for
+`qwen3-coder:30b`. What fits depends on your graphics card, so find out on the
+machine that runs Ollama:
+
+```sh
+make context MODEL=qwen3.6:35b                            # from a checkout
+docker exec vibehammer python context_size.py --model qwen3.6:35b   # or podman exec
+```
+
+It prints the estimate, then loads the model with growing context sizes and
+checks whether it still fits on the GPU entirely, ending with a line like
+`Largest context entirely on the GPU: 65536 tokens -> OLLAMA_NUM_CTX=65536`.
+This takes a minute or two and pushes other models out of the GPU meanwhile, so
+don't run it while someone else uses that Ollama. Then set the value where the
+app is configured (`-e`, `compose.yaml`, the Quadlet or systemd file) and restart
+the app. The setting applies to every model, so measure the one you use; check
+afterwards with `make eval` that lists didn't get worse (very long prompts can
+confuse some models).
+
+On the Ollama machine, `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
+roughly halve the memory per token of context, with hardly any loss in quality.
 
 ## Security
 
