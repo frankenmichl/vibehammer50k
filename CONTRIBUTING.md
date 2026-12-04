@@ -73,7 +73,11 @@ while; don't start them on someone else's machine without asking.
 
 ### Pull requests
 
-- One topic per pull request, and per commit where practical.
+Changes go in through pull requests into `master`, also the maintainer's: work
+on a branch, push it, open a pull request. GitHub runs the tests on it.
+
+- One topic per pull request, and per commit where practical; link the issue
+  it closes ("Closes #3").
 - Commit messages: a short subject, then a body that explains *why*.
 - `make test` passes; for changes to the interface, `make e2e` too, and if the
   look changes, `make screenshots` refreshes the pictures in the manual.
