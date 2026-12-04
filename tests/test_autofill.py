@@ -197,3 +197,24 @@ def test_added_characters_lead_a_unit():
     added_characters = [u for u in result["units"][len(roster["units"]):] if u["unit_id"] in ctx.chapter_ids]
     assert added_characters and all(u.get("attached_to") for u in added_characters)
     assert any(" leading " in n for n in notes)
+
+
+def test_enlarging_a_squad_beats_a_second_copy_that_finishes_sooner():
+    """Real runs: autofill added a second 10-man Terminator Assault Squad (one
+    step to the target) instead of enlarging the 5-man one already there."""
+    from list_builder import ArmyContext
+
+    def unit(uid, n=1, **extra):
+        return {"unit_id": uid, "models": n, **extra}
+    ctx = ArmyContext("iron-hands", 2000, "shopping", None, None)
+    roster = {"detachments": ["Gladius Task Force"], "units": [
+        unit("caanok-var", is_warlord=True, attached_to="terminator-assault-squad"), unit("terminator-assault-squad", 5),
+        unit("librarian-in-phobos-armour", attached_to="incursor-squad"), unit("incursor-squad", 10),
+        unit("scout-squad", 10), unit("eradicator-squad-with-melta-rifles", 6),
+        unit("eradicator-squad-with-melta-rifles", 6), unit("storm-speeder-thunderstrike"), unit("impulsor"),
+        unit("bladeguard-veteran-squad", 6), unit("ballistus-dreadnought")]}
+    ok, _, _, result, notes = autofill(roster, ctx.validate, ctx.unit_lookup, ctx.enhancements, ctx.staples,
+                                       ctx.avoid_ids, ctx.chapter_ids, ctx.leader_map)
+    assert ok
+    assert "Terminator Assault Squad enlarged 5 -> 10 models (+170 pts)" in notes
+    assert sum(u["unit_id"] == "terminator-assault-squad" for u in result["units"]) == 1

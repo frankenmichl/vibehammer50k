@@ -167,6 +167,11 @@ def autofill(roster: dict, validate: Validator, unit_lookup: dict, enhancements:
         # finish in the points window if a single step can, else take the best step.
         best_cat = min(t[0][0] for t in trials)
         pool = [t for t in trials if t[0][0] == best_cat]
+        # A copy of a unit already in the list only when nothing else in the
+        # category helps: enlarging a squad over two steps beats a second
+        # 10-man Terminator squad that would finish in one.
+        not_copies = [t for t in pool if t[0][1] < COPY_PENALTY]
+        pool = not_copies or pool
         finishing = [t for t in pool if t[5][0]]
         key, cost, desc, uid, roster, outcome = min(finishing or pool, key=lambda t: t[0])
         ok, errors, warnings, result = outcome
