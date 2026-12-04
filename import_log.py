@@ -104,7 +104,7 @@ def issue_text(entries: list[dict]) -> tuple[str, str]:
         "",
         f"App: {entries[-1].get('app')}, rules data: {entries[-1].get('rules')}, language: {', '.join(languages)}",
         "",
-        "**Please attach the log** (⚙️ Data → Import problems → Download log): it contains the original "
+        "**Please attach the log** (⚙️ Settings → Import problems → Download log): it contains the original "
         "list text, which is needed to add the terms. Check it first if you'd rather not share a list.",
     ])
     return title, body

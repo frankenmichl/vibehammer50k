@@ -207,7 +207,8 @@ the same layout with translated labels; the translations live in
 When a list contains terms the app doesn't know (a new language, a translated
 detachment name), they are logged in ⚙️ Settings → *Import problems*, from where you
 can open a pre-filled GitHub issue and attach the log. Adding a language or a
-missing term is a few lines in `gw_languages.json`; pull requests welcome.
+missing term is a few lines in `gw_languages.json`; pull requests welcome (see
+[CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Entering a list in the GW app
 
@@ -327,6 +328,11 @@ make eval ARGS="--armies blood-angels space-wolves --points 1000"
 - With a local model, big armies (Space Marines) leave less room in the
   prompt: units that aren't core, meta or in your collection are described
   without their profiles. A bigger `OLLAMA_NUM_CTX` lets more of them in.
+
+## Contributing
+
+Bug reports, ideas, translations, game packs and code are all welcome:
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how.
 
 ## License
 
