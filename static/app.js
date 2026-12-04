@@ -97,11 +97,13 @@ async function loadRulesInfo() {
   const r = dataInfo.rules;
   const date = d => d ? new Date(d).toLocaleDateString() : "unknown";
   document.getElementById("rules-info").innerHTML = `
+    <div>App version <code>${esc(dataInfo.app ? dataInfo.app.version : "unknown")}</code>.</div>
     <div>Rules package <code>${esc(r.package)} ${esc(r.version)}</code>, latest balance dataslate
       <strong>${esc(date(r.dataslate))}</strong>${r.provisional ? " (some entries still provisional)" : ""}.</div>
     <div>Rules database built ${esc(r.database_built ? new Date(r.database_built).toLocaleString() : "—")}.</div>
     ${dataInfo.meta.window ? `<div>Meta statistics: ${esc(dataInfo.meta.window)}.</div>` : ""}`;
   showMetaInfo();
+  fillFeedbackLinks();
 }
 
 const UPDATE_STEPS = {
@@ -2669,6 +2671,33 @@ function setNewArmyKind(kind) {
 
 document.querySelectorAll("[data-army-kind]").forEach(b =>
   b.addEventListener("click", () => setNewArmyKind(b.dataset.armyKind)));
+
+// --- Bug reports and ideas: GitHub issues, filled in with what we know -----------------
+const ISSUES_URL = "https://github.com/frankenmichl/vibehammer50k/issues/new";
+
+function fillFeedbackLinks() {
+  if (!dataInfo) return;
+  const r = dataInfo.rules;
+  const versions = `App ${dataInfo.app ? dataInfo.app.version : "unknown"} (${dataInfo.install}), `
+    + `rules data ${r.package} ${r.version} (dataslate ${r.dataslate || "unknown"})`;
+  const bug = [
+    "**What happened**", "<!-- What did you do, what did you expect, what happened instead? A screenshot helps. -->", "",
+    "**Version**", versions, "",
+    "**Where**", `${navigator.userAgent}`, "<!-- For the AI list builder: which model? -->", "",
+    "<!-- Please don't paste rules texts from datasheets or codexes; names and points are fine. -->",
+  ].join("\n");
+  const idea = [
+    "**What would you like to do?**", "<!-- What you're trying to do in the hobby or at the table, not only the feature. -->", "",
+    "**How do you do it today?**", "<!-- Another app, paper, a spreadsheet... -->", "",
+    `<sub>${versions}</sub>`,
+  ].join("\n");
+  const link = (id, labels, body) => {
+    const el = document.getElementById(id);
+    if (el) el.href = `${ISSUES_URL}?${new URLSearchParams({ labels, body })}`;
+  };
+  link("report-bug", "bug", bug);
+  link("suggest-idea", "enhancement", idea);
+}
 
 // --- The meta briefing: freshness, import and export ----------------------------------
 function showMetaInfo() {

@@ -178,6 +178,15 @@ button.add-own-unit {   /* beats .primary-btn { width: 100% } further down */
   margin-bottom: 8px;
 }
 
+/* Links that look like buttons (downloads, GitHub): like the real buttons */
+a.copy-btn, a.primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
 /* Settings and the game pack editor */
 .preview-badge {
   background: rgba(251, 191, 36, 0.18);

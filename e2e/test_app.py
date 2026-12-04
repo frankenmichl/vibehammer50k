@@ -303,3 +303,18 @@ def test_meta_briefing_import_in_settings(page, tmp_path):
     page.wait_for_selector("#meta-pack-status:has-text('Imported the briefing for 1 armies')")
     page.wait_for_selector("#meta-info:has-text('Collected before the latest balance update')")
     shot(page, "meta-briefing-settings")
+
+
+def test_settings_show_the_version_and_link_to_feedback(page):
+    from urllib.parse import parse_qs, urlparse
+    open_tab(page, "tab-data")
+    page.wait_for_selector("#rules-info:has-text('App version')")
+    first_line = page.locator("#rules-info div").first.inner_text()
+    assert first_line.startswith("App version")
+    bug = page.locator("#report-bug").get_attribute("href")
+    query = parse_qs(urlparse(bug).query)
+    assert bug.startswith("https://github.com/frankenmichl/vibehammer50k/issues/new?")
+    assert "App " in query["body"][0] and "rules data wh40kdc" in query["body"][0]
+    assert query["labels"] == ["bug"]
+    idea = page.locator("#suggest-idea").get_attribute("href")
+    assert parse_qs(urlparse(idea).query)["labels"] == ["enhancement"]

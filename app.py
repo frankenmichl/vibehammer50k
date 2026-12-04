@@ -751,6 +751,7 @@ def api_data_info():
     about = load_meta_guides().get("_about", {})
     built = DB_PATH.stat().st_mtime if DB_PATH.exists() else None
     return {
+        "app": {"version": import_log.app_version()},
         "rules": {
             "package": "wh40kdc",
             "version": importlib.metadata.version("wh40kdc"),

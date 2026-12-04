@@ -275,3 +275,8 @@ def test_datasheets_for_a_list(client):
     assert (cannon["range"], cannon["ap"], cannon["damage"]) == ('24"', "-2", "2")
     assert any(a["name"] == "Reanimation Protocols" for a in lokhust["abilities"])
     assert data["overlord"]["profiles"][0]["invuln_sv"] == 4
+
+
+def test_data_info_names_the_app_version(client, monkeypatch):
+    monkeypatch.setenv("VIBEHAMMER_VERSION", "v9.9.9")
+    assert client.get("/api/data-info").json()["app"]["version"] == "v9.9.9"
