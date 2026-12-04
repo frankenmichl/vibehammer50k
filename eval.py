@@ -46,8 +46,10 @@ def chapter_units(army: str, units: list[dict]) -> int | None:
 
 def _row(r: dict) -> str:
     chapter = "" if r["chapter_units"] is None else str(r["chapter_units"])
+    s = r.get("summary") or {}
+    meta = f"{s.get('meta', 0) + s.get('core', 0)}/{s['units']}" if s.get("units") else ""
     return (f"| {r['army']} | {r['opponent']} | {'✅' if r['valid'] else '❌'} | {r['points']} | {r['attempts']} | "
-            f"{r['seconds']} | {r['model_best']} | {r['autofill_pts']} | {r['unreadable']} | {chapter} | "
+            f"{r['seconds']} | {r['model_best']} | {r['autofill_pts']} | {meta} | {r['unreadable']} | {chapter} | "
             f"{'; '.join(r['errors'])[:120]} |")
 
 
@@ -57,9 +59,10 @@ def write_summary(out: Path, results: list[dict], header: str) -> None:
     (out / "results.md").write_text(
         f"# {header}\n\n"
         f"{legal} of {len(results)} legal. Model best = most points the model reached on its own; "
-        "Autofill = points the app added; Chapter = chapter-only units in the list.\n\n"
-        "| Army | Opponent | Legal | Points | Attempts | Seconds | Model best | Autofill | Unreadable | Chapter | Errors |\n"
-        "|---|---|---|---|---|---|---|---|---|---|---|\n" + rows + "\n")
+        "Autofill = points the app added; Meta/core = units that are proven meta picks or the player's core, "
+        "of all units; Chapter = chapter-only units in the list.\n\n"
+        "| Army | Opponent | Legal | Points | Attempts | Seconds | Model best | Autofill | Meta/core | Unreadable | Chapter | Errors |\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|\n" + rows + "\n")
     (out / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
 
 
@@ -83,6 +86,8 @@ async def run_one(army: str, opponent: str, args, say) -> dict:
         "model_best": max(checked) if checked else 0,
         "autofill_pts": sum(int(x.split("(+")[-1].split()[0]) for x in fill if "(+" in x),
         "unreadable": sum(s.get("step") == "invalid_json" for s in steps),
+        # List quality, roughly: how many units are proven meta picks or the player's core
+        "summary": res.get("summary") or {},
         # (model's own total, real total) per attempt: does it miscount or stop knowingly?
         "counts": [(s.get("claimed"), s.get("points")) for s in steps if s.get("step") == "checked"],
         "chapter_units": chapter_units(army, units),
