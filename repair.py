@@ -51,7 +51,8 @@ def _cheaper_sizes(unit: dict, count: int) -> list[int]:
     return [best[p] for p in sorted(best, reverse=True)]
 
 
-def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict, leader_map: dict):
+def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict, leader_map: dict,
+                keep: frozenset = frozenset()):
     """Yield (description, edited roster) for every single small edit worth trying."""
     units = roster["units"]
     present = [u.get("unit_id") for u in units if isinstance(u, dict)]
@@ -143,6 +144,18 @@ def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict
             edited["units"][i]["enhancement"] = None
             yield f"Removed enhancement '{enh}' from {name}", edited
 
+        # Well over the limit (more than shrinking a squad can save): leave out a
+        # whole unit, never a core unit or the Warlord. Autofill tops up again.
+        if result["total_points"] - result["points_limit"] > 100 and u["unit_id"] not in keep \
+                and not u.get("is_warlord"):
+            edited = copy.deepcopy(roster)
+            del edited["units"][i]
+            for x in edited["units"]:      # nobody leads a unit that is gone
+                if isinstance(x, dict) and x.get("attached_to") == u["unit_id"] and \
+                        not any(y.get("unit_id") == u["unit_id"] for y in edited["units"] if isinstance(y, dict)):
+                    x["attached_to"] = None
+            yield f"Left out {name} (the list was over the points limit)", edited
+
         # Over the limit: shrink a squad to the next smaller legal size.
         if over:
             try:
@@ -156,7 +169,7 @@ def _candidates(roster: dict, result: dict, errors: list[str], unit_lookup: dict
 
 
 def fix_roster(roster: dict, validate: Validator, unit_lookup: dict, leader_map: dict,
-               max_over: int) -> tuple[dict, list[str]] | None:
+               max_over: int, keep: frozenset = frozenset()) -> tuple[dict, list[str]] | None:
     """Greedily apply the best single edit until the roster is legal apart from
     being short on points. Returns (roster, notes) or None if that isn't reached.
     Lists more than `max_over` points over the limit are left to the model."""
@@ -171,7 +184,7 @@ def fix_roster(roster: dict, validate: Validator, unit_lookup: dict, leader_map:
         if not _problems(validated[1]):
             return current, notes
         best = None
-        for description, edited in _candidates(current, validated[3], validated[1], unit_lookup, leader_map):
+        for description, edited in _candidates(current, validated[3], validated[1], unit_lookup, leader_map, keep):
             trial = validate(edited)
             if _score(trial) < _score(validated) and (best is None or _score(trial) < _score(best[2])):
                 best = (description, edited, trial)

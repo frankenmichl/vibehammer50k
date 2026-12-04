@@ -23,7 +23,7 @@ MAX_ATTEMPTS = 4
 # A legal 2000-point answer is 3-7k characters; anything far longer is a runaway.
 MAX_ECHO_CHARS = 12000
 # The app trims lists at most this far over the limit itself (10% = 200 of 2000 pts).
-MAX_OVERSHOOT_FIX = 0.10
+MAX_OVERSHOOT_FIX = 0.15   # the repair can also leave out a unit, see repair.py
 # Let the code add the missing points once the model is at most this far short.
 AUTOFILL_MAX_GAP = 0.25
 INVENTORY_MODES = ("battle_ready", "built", "owned", "shopping")
@@ -400,7 +400,8 @@ async def generate_army_list(
         fix leaders, enhancements and small overshoots, then top up missing points."""
         dropped: list[str] = []
         if not only_short_on_points(errors):
-            fixed = fix_roster(roster, validate, unit_lookup, leader_map, max_over=int(points_limit * MAX_OVERSHOOT_FIX))
+            fixed = fix_roster(roster, validate, unit_lookup, leader_map, max_over=int(points_limit * MAX_OVERSHOOT_FIX),
+                               keep=frozenset(core_ids))
             if fixed is None:
                 return None
             roster, edits = fixed

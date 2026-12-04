@@ -99,3 +99,38 @@ def test_repair_detaches_every_transport_that_claims_to_lead():
     fixed, notes = fix_roster(roster, ctx.validate, ctx.unit_lookup, ctx.leader_map, max_over=200)
     assert notes == ["Drop Pod no longer attached to other units (only leaders can be)"]
     assert not any(u.get("attached_to") for u in fixed["units"] if u["unit_id"] == "drop-pod")
+
+
+def test_autofill_takes_ids_the_rules_check_accepts_loosely():
+    """Real run: the model wrote 'cadian-command-squad-2'; the rules check accepted
+    it as Cadian Command Squad, autofill crashed on it."""
+    from autofill import autofill
+    ctx = ArmyContext("astra-militarum", 2000, "shopping", None, None)
+    roster = {"detachments": [ctx.prompt_detachments[0]["name"]], "units": [
+        U("lord-solar-leontus", is_warlord=True), U("cadian-command-squad-2", 5), U("cadian-shock-troops", 20)]}
+    ok, errors, _, result = ctx.validate(roster)
+    if not all(e.startswith("Roster is under-strength") for e in errors):
+        import pytest
+        pytest.skip(f"not only short on points here: {errors}")
+    filled = autofill(roster, ctx.validate, ctx.unit_lookup, ctx.enhancements, ctx.staples, ctx.avoid_ids,
+                      ctx.chapter_ids, ctx.leader_map)
+    assert filled is not None and filled[0]
+
+
+def test_repair_leaves_out_a_unit_when_well_over_but_never_core_or_warlord():
+    """Real run: Iron Hands 230 points over in every attempt; shrinking squads
+    alone couldn't fix it."""
+    from tests.rosters import valid_necrons
+    ctx = ArmyContext("necrons", 2000, "shopping", None, None)
+    roster = valid_necrons()
+    roster["units"].append(U("canoptek-doomstalker"))            # +~150 over the limit
+    roster["units"].append(U("canoptek-spyders", 2))
+    _, _, _, result = ctx.validate(roster)
+    over = result["total_points"] - 2000
+    assert over > 100, over
+    keep = frozenset({"monolith"})
+    fixed, notes = fix_roster(roster, ctx.validate, ctx.unit_lookup, ctx.leader_map, max_over=300, keep=keep)
+    assert any(n.startswith("Left out") for n in notes), notes
+    kept = [u["unit_id"] for u in fixed["units"]]
+    assert "monolith" in kept and any(u.get("is_warlord") for u in fixed["units"])
+    assert ctx.validate(fixed)[3]["total_points"] <= 2000

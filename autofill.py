@@ -133,6 +133,20 @@ def autofill(roster: dict, validate: Validator, unit_lookup: dict, enhancements:
     Returns (ok, errors, warnings, result, notes) for the best roster reached,
     or None if no step could be taken.
     """
+    # The rules check accepts ids loosely ("cadian-command-squad-2"); use the
+    # ids it resolved, so every unit here is a known one.
+    from roster_check import resolve_unit_id
+    roster = copy.deepcopy(roster)
+    units = []
+    for entry in roster.get("units") or []:
+        if not isinstance(entry, dict):
+            continue
+        uid = entry.get("unit_id") if entry.get("unit_id") in unit_lookup else \
+            resolve_unit_id(str(entry.get("unit_id") or ""), unit_lookup)
+        if uid is not None:
+            units.append({**entry, "unit_id": uid})
+    roster["units"] = units
+
     ok, errors, warnings, result = validate(roster)
     if not only_short_on_points(errors):
         return None
