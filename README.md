@@ -143,7 +143,7 @@ Set these with `-e` (`docker run`/`podman run`), in `compose.yaml`, as
 | Variable | Default | Meaning |
 |---|---|---|
 | `OLLAMA_URL` | `http://host.docker.internal:11434` in compose | Your Ollama server |
-| `OLLAMA_MODEL` | `qwen3.6:35b` | Model preselected in the list builder |
+| `OLLAMA_MODEL` | `qwen3.6:35b` | Model preselected in ⚙️ Settings → AI model |
 | `OLLAMA_NUM_CTX` | `24576` | The local model's context window in tokens. Bigger lets more of a big army's datasheets into the prompt but needs more GPU memory. Setting `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` **on the Ollama server** roughly halves that memory. |
 | `ANTHROPIC_API_KEY` | – | Enables Claude |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | |
@@ -221,7 +221,8 @@ A test checks the layout line by line against a real export from the app.
 
 ## LLM providers
 
-Pick the provider in the list builder:
+Pick the provider in ⚙️ Settings → 🤖 AI model (saved per browser; the builder
+shows which one is in use):
 
 | Provider | Setup |
 |---|---|

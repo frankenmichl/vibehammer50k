@@ -187,6 +187,15 @@ a.copy-btn, a.primary-btn {
   box-sizing: border-box;
 }
 
+/* The builder's line about the AI chosen in Settings */
+.ai-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+
 /* Settings and the game pack editor */
 .preview-badge {
   background: rgba(251, 191, 36, 0.18);

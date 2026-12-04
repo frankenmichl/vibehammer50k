@@ -100,36 +100,10 @@
   <div id="tab-builder" class="tab-panel">
     <div class="builder-grid">
       <div class="panel-box builder-form">
-        <details class="form-section" id="ai-section">
-          <summary>AI model <small id="ai-summary"></small></summary>
-        <div class="form-group">
-          <label>AI Provider</label>
-          <select id="llm-provider">
-            <option value="ollama">Ollama (local)</option>
-            <option value="anthropic">Claude (Anthropic API)</option>
-            <option value="openai">OpenAI-compatible API</option>
-          </select>
+        <div class="ai-line">
+          <span>🤖 AI: <span id="ai-summary"></span></span>
+          <button class="copy-btn" id="ai-change" title="Choose the AI in Settings">Change</button>
         </div>
-        <div class="form-group" id="llm-url-group">
-          <label id="llm-url-label">Ollama Server URL</label>
-          <div style="display:flex; gap:6px;">
-            <input type="text" id="ollama-url" value="http://127.0.0.1:11434">
-            <input type="text" id="openai-url" value="https://api.openai.com/v1" hidden>
-            <button class="copy-btn" id="refresh-models-btn" title="Refresh available models">↻</button>
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Model</label>
-          <select id="ollama-model">
-            <option value="qwen3.6:35b">qwen3.6:35b</option>
-            <option value="gemma4:12b">gemma4:12b</option>
-          </select>
-          <small id="llm-hint" style="color:var(--muted)"></small>
-        </div>
-        <div class="form-group">
-          <label class="mag"><input type="checkbox" id="ollama-think"> <span id="llm-think-label">Let the model think first (very slow; qwen3.6 often answers with nothing afterwards)</span></label>
-        </div>
-        </details>
 
         <h3 class="form-heading">Your army</h3>
         <div class="form-group">
@@ -244,6 +218,39 @@
   </div>
 
   <div id="tab-data" class="tab-panel">
+    <section class="panel-box data-section" id="ai-settings">
+      <h2>🤖 AI model</h2>
+      <p class="data-note">Used by the AI list builder and 🧠 Explain. Saved in this browser: each device keeps
+        its own choice.</p>
+        <div class="form-group">
+          <label>AI Provider</label>
+          <select id="llm-provider">
+            <option value="ollama">Ollama (local)</option>
+            <option value="anthropic">Claude (Anthropic API)</option>
+            <option value="openai">OpenAI-compatible API</option>
+          </select>
+        </div>
+        <div class="form-group" id="llm-url-group">
+          <label id="llm-url-label">Ollama Server URL</label>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="ollama-url" value="http://127.0.0.1:11434">
+            <input type="text" id="openai-url" value="https://api.openai.com/v1" hidden>
+            <button class="copy-btn" id="refresh-models-btn" title="Refresh available models">↻</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Model</label>
+          <select id="ollama-model">
+            <option value="qwen3.6:35b">qwen3.6:35b</option>
+            <option value="gemma4:12b">gemma4:12b</option>
+          </select>
+          <small id="llm-hint" style="color:var(--muted)"></small>
+        </div>
+        <div class="form-group">
+          <label class="mag"><input type="checkbox" id="ollama-think"> <span id="llm-think-label">Let the model think first (very slow; qwen3.6 often answers with nothing afterwards)</span></label>
+        </div>
+    </section>
+
     <section class="panel-box data-section">
       <h2>🎲 Other games <span class="badge preview-badge">Preview</span></h2>
       <label class="setting-toggle"><input type="checkbox" id="setting-other-games">

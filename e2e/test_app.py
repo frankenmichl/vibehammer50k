@@ -318,3 +318,18 @@ def test_settings_show_the_version_and_link_to_feedback(page):
     assert query["labels"] == ["bug"]
     idea = page.locator("#suggest-idea").get_attribute("href")
     assert parse_qs(urlparse(idea).query)["labels"] == ["enhancement"]
+
+
+def test_ai_model_lives_in_settings(page):
+    open_tab(page, "tab-builder")
+    assert page.locator("#tab-builder #llm-provider").count() == 0       # no longer in the builder
+    assert page.locator("#ai-summary").inner_text().startswith("Ollama")
+    page.click("#ai-change")
+    page.wait_for_selector("#tab-data.active #ai-settings")
+    assert page.locator("#llm-provider").is_visible()
+    page.select_option("#llm-provider", "anthropic")
+    open_tab(page, "tab-builder")
+    assert page.locator("#ai-summary").inner_text().startswith("Claude")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    assert page.locator("#ai-summary").inner_text().startswith("Claude")   # remembered in this browser

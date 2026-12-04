@@ -187,8 +187,11 @@ a leader, dropping a copy too many), or sends back with exact feedback. When a
 list ends up a few hundred points short, the app tops it up with units that
 tournament players actually take.
 
-Bring your own AI, under **AI model**: a local model through Ollama (free, needs
-a strong graphics card), Claude, or any OpenAI-compatible service.
+Bring your own AI: a local model through Ollama (free, needs a strong graphics
+card), Claude, or any OpenAI-compatible service. Choose it once in **⚙️ Settings
+→ 🤖 AI model**; each device remembers its own. The builder shows which AI is in
+use, and **Change** takes you there, e.g. to switch to Claude while the computer
+with Ollama sleeps.
 
 Then choose:
 
@@ -233,7 +236,7 @@ same in the app's own export format.
 ![Backups and rules data](images/data.png)
 
 Everything you enter stays on your machine. Under **⚙️ Settings**, besides the
-switch for other games:
+AI model and the switch for other games:
 
 - **Backups** – download everything (collection, notebooks, lists, your meta
   edits) as one file, and restore it later or on another machine. The app also

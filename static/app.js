@@ -344,7 +344,7 @@ async function loadModels() {
   updateAiSummary();
 }
 
-// One line on the collapsed "AI model" section: "Ollama · qwen3.6:35b".
+// The builder's one-line summary of the AI chosen in Settings: "Ollama · qwen3.6:35b".
 const PROVIDER_NAMES = { ollama: "Ollama", anthropic: "Claude", openai: "OpenAI-compatible" };
 
 function updateAiSummary() {
@@ -355,6 +355,10 @@ function updateAiSummary() {
 }
 
 document.getElementById("ollama-model").addEventListener("change", updateAiSummary);
+document.getElementById("ai-change").addEventListener("click", () => {
+  activateTab("tab-data");
+  document.getElementById("ai-settings").scrollIntoView({ behavior: "smooth", block: "start" });
+});
 document.getElementById("ollama-model").addEventListener("change", e => {
   const settings = loadSettings();
   settings[modelSettingKey()] = e.target.value;
