@@ -13,7 +13,7 @@ LAN_PREFIX ?= 192.168.1.
 BIND ?= $(or $(shell ip -4 -o addr show 2>/dev/null | awk '{sub(/\/.*/, "", $$4); print $$4}' | grep -F -m1 '$(LAN_PREFIX)'),127.0.0.1)
 PORT ?= 8000
 
-.PHONY: help install install-dev install-e2e db run dev test e2e screenshots eval context clean distclean image container update backup
+.PHONY: help install install-dev install-e2e db run dev desktop desktop-headless test e2e screenshots eval context clean distclean image container update backup
 
 help:
 	@echo "make install    create .venv and install requirements"
@@ -24,6 +24,8 @@ help:
 	@echo "make eval       build lists for several armies with the real model (slow; see eval.py)"
 	@echo "make db         build wh40k.db from the wh40kdc dataset"
 	@echo "make run        start the app on http://$(BIND):$(PORT)"
+	@echo "make desktop    run the app in a native window (pywebview; builds the rules db on first start)"
+	@echo "make desktop-headless  serve the app without a window (for CI and servers)"
 	@echo "make dev        same as run, restarts on code changes"
 	@echo "make clean      remove .venv and caches"
 	@echo "make distclean  clean + remove wh40k.db"
@@ -87,6 +89,13 @@ wh40k.db: $(STAMP) build_db.py
 	$(BIN)/python build_db.py
 
 db: wh40k.db
+
+desktop: $(STAMP)
+	$(BIN)/pip install -r requirements-desktop.txt
+	$(BIN)/python desktop.py
+
+desktop-headless: $(STAMP)
+	$(BIN)/python desktop.py --headless
 
 run: $(STAMP) wh40k.db
 	$(BIN)/uvicorn app:app --host $(BIND) --port $(PORT)

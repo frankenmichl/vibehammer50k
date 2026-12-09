@@ -119,6 +119,41 @@ loginctl enable-linger $USER
 Updates: `git pull && make update`, then `systemctl --user restart vibehammer`
 (or restart `make run`).
 
+### Desktop app
+
+The app can run as a native window (Linux and macOS; Windows if someone cares
+enough) instead of in a browser:
+
+```sh
+make desktop
+```
+
+This starts the web app on localhost, then opens a [pywebview](https://pywebview.flowrl.com/)
+window on it. The rules database is built on first start (into the data
+directory: `~/Library/Application Support/vibehammer50k` on macOS,
+`~/.local/share/vibehammer50k` on Linux, `%APPDATA%/vibehammer50k` on Windows;
+`VIBEHAMMER_DATA` overrides it). Closing the window stops the app.
+
+In CI or on a server (no display), serve the app without opening a window:
+
+```sh
+make desktop-headless
+```
+
+This runs `python desktop.py --headless` (or set `VIBEHAMMER_HEADLESS=1`): no
+pywebview needed, nothing blocks, Ctrl+C stops the app. Do not run the GUI
+mode in CI — it hangs the build.
+
+To build a portable desktop app, use PyInstaller with `desktop.spec`:
+
+```sh
+.venv/bin/pip install pyinstaller
+.venv/bin/pyinstaller desktop.spec
+```
+
+It produces `dist/Vibehammer50k/` for the platform it was built on (build
+per-OS). The spec is a starting point, not a tested release artifact.
+
 ### On a Raspberry Pi
 
 The container commands above work as they are: Docker and Podman pick the
@@ -373,6 +408,7 @@ make eval ARGS="--armies blood-angels space-wolves --points 1000"
 | File | Purpose |
 |---|---|
 | `app.py` | FastAPI routes |
+| `desktop.py` | Desktop launcher: starts the app and opens a native window |
 | `config.py` | Paths and defaults (environment variables) |
 | `build_db.py` | Imports wh40kdc into SQLite (`wh40k.db`) |
 | `database.py` | Queries against `wh40k.db` |

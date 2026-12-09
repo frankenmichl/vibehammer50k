@@ -1,0 +1,4 @@
+# Desktop launcher (pywebview) on top of the web app. Kept out of the
+# container image; only needed for `make desktop` / the portable app.
+-r requirements.txt
+pywebview>=5,<7
