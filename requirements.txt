@@ -7,3 +7,7 @@ uvicorn[standard]>=0.30,<1
 httpx>=0.27,<1
 anthropic>=2,<3
 wh40kdc
+# Pulled in by fastapi and anthropic. 1.46.0 (4 Dec 2026) changed get_logger(),
+# and FastAPI's telemetry then fails on every request; lift this once FastAPI
+# has caught up (the tests show it).
+opentelemetry-api>=1.44,<1.46
